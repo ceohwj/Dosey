@@ -14,10 +14,10 @@ When spawning Antigravity `/teamwork` (Swarm) workers or subagents for Dosey tas
 
 Keep file ownership disjoint across concurrent workers, bound auto-repair loops (max 2–3 cycles), and stop for Human Owner decisions on shared contracts, DB migrations, privacy/medical safety, merge, or release.
 
-## GitHub PR 작성 규칙
+## GitHub PR 및 Markdown(`.md`) 문서 작성 규칙
 
-- PR 제목과 본문은 항상 한국어로 작성한다. 코드, 명령어, 파일명, 고유명사만 원어로 둔다.
-- PR 본문은 결론 우선, 표·개조식 중심, 짧은 완결문, 3단계 이상 흐름은 Mermaid 그림 포함 형식을 따른다.
-- PR을 만들 때 영문으로 먼저 올린 뒤 수정하지 않고, 처음부터 한국어 기준으로 작성한다.
+- GitHub PR 제목·본문과 저장소의 `.md` 문서(신규·수정)는 항상 한국어로 작성한다. 코드, 명령어, 파일명, 고유명사만 원어로 둔다.
+- 결론을 먼저 쓰고 표·개조식 중심의 짧은 완결문으로 작성하며, 3단계 이상 흐름이나 구조는 Mermaid 그림을 포함한다.
+- 전문 용어와 약어는 첫 등장에서 쉬운 한국어 뜻으로 풀어 쓰고, 영문으로 먼저 올린 뒤 고치지 않고 처음부터 한국어 기준으로 작성한다.
 
 This file is a thin entry point to the shared policies, not a duplicate product specification or an approval authority.
