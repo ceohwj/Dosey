@@ -106,6 +106,7 @@ class _LoadedChunk:
     content_sha256: str
     tokens: tuple[str, ...]
     embedding: tuple[float, ...] | None
+    has_db_embedding: bool = False
 
 
 def _normalize_text(text: str) -> str:
@@ -267,7 +268,17 @@ class AppDbChatEvidenceRetriever:
 
     async def _load_active_chunks(self) -> list[_LoadedChunk]:
         stmt = (
-            select(KnowledgeChunk, KnowledgeDocument)
+            select(
+                KnowledgeChunk.id,
+                KnowledgeChunk.chunk_index,
+                KnowledgeChunk.chunk_text,
+                KnowledgeChunk.normalization_version,
+                KnowledgeChunk.vector_store_key,
+                KnowledgeChunk.embedding.is_not(None).label("has_db_embedding"),
+                KnowledgeDocument.title,
+                KnowledgeDocument.publisher,
+                KnowledgeDocument.document_version,
+            )
             .join(KnowledgeDocument, KnowledgeChunk.knowledge_document_id == KnowledgeDocument.id)
             .where(
                 KnowledgeDocument.document_status == KnowledgeDocumentStatus.ACTIVE,
@@ -280,31 +291,78 @@ class AppDbChatEvidenceRetriever:
             rows = (await session.execute(stmt)).all()
 
         chunks: list[_LoadedChunk] = []
-        for chunk, doc in rows:
-            source_code = (doc.publisher or "LOCAL_EVAL_MFDS").strip()
-            source_version = (doc.document_version or "local-eval@1").strip()
-            section_loc = (
-                chunk.normalization_version or chunk.vector_store_key or f"chunk:{chunk.chunk_index}"
-            ).strip()
-            locator = f"{doc.title} ({section_loc})"[:500]
+        for row in rows:
+            source_code = (row.publisher or "LOCAL_EVAL_MFDS").strip()
+            source_version = (row.document_version or "local-eval@1").strip()
+            section_loc = (row.normalization_version or row.vector_store_key or f"chunk:{row.chunk_index}").strip()
+            locator = f"{row.title} ({section_loc})"[:500]
             cache_key = _embedding_cache_key(
-                chunk.chunk_text,
+                row.chunk_text,
                 model=self._embedding_model,
                 dimensions=self._embedding_dimension,
             )
             chunks.append(
                 _LoadedChunk(
-                    knowledge_chunk_id=chunk.id,
+                    knowledge_chunk_id=row.id,
                     source_code=source_code[:100],
                     source_version=source_version[:200],
                     locator=locator,
-                    chunk_text=chunk.chunk_text,
-                    content_sha256=hashlib.sha256(chunk.chunk_text.encode("utf-8")).hexdigest(),
-                    tokens=tokenize_korean_lexical(chunk.chunk_text),
+                    chunk_text=row.chunk_text,
+                    content_sha256=hashlib.sha256(row.chunk_text.encode("utf-8")).hexdigest(),
+                    tokens=tokenize_korean_lexical(row.chunk_text),
                     embedding=self._cached_vectors.get(cache_key),
+                    has_db_embedding=bool(row.has_db_embedding),
                 )
             )
         return chunks
+
+    async def _query_pgvector_dense_scores(
+        self,
+        *,
+        query_vec: tuple[float, ...],
+        idx_by_chunk_id: dict[UUID, int],
+        bm25_candidate_indices: Sequence[int],
+        chunks: Sequence[_LoadedChunk],
+    ) -> list[tuple[int, float]]:
+        query_list = list(query_vec)
+        distance_expr = KnowledgeChunk.embedding.cosine_distance(query_list)
+        top_stmt = (
+            select(KnowledgeChunk.id, distance_expr.label("distance"))
+            .join(KnowledgeDocument, KnowledgeChunk.knowledge_document_id == KnowledgeDocument.id)
+            .where(
+                KnowledgeDocument.document_status == KnowledgeDocumentStatus.ACTIVE,
+                KnowledgeDocument.record_contract_version == KnowledgeDocumentContractVersion.LEGACY_V1,
+                KnowledgeChunk.content_hash.is_not(None),
+                KnowledgeChunk.embedding.is_not(None),
+            )
+            .order_by(distance_expr, KnowledgeChunk.id)
+            .limit(_POOL_SIZE)
+        )
+        scores_by_idx: dict[int, float] = {}
+        async with self._session_factory() as session:
+            for chunk_id, distance in (await session.execute(top_stmt)).all():
+                idx = idx_by_chunk_id.get(chunk_id)
+                if idx is not None and distance is not None:
+                    scores_by_idx[idx] = 1.0 - float(distance)
+
+            missing_bm25_ids = [
+                chunks[idx].knowledge_chunk_id
+                for idx in bm25_candidate_indices
+                if idx not in scores_by_idx and chunks[idx].has_db_embedding
+            ]
+            if missing_bm25_ids:
+                missing_stmt = select(KnowledgeChunk.id, distance_expr.label("distance")).where(
+                    KnowledgeChunk.id.in_(missing_bm25_ids),
+                    KnowledgeChunk.embedding.is_not(None),
+                )
+                for chunk_id, distance in (await session.execute(missing_stmt)).all():
+                    idx = idx_by_chunk_id.get(chunk_id)
+                    if idx is not None and distance is not None:
+                        scores_by_idx[idx] = 1.0 - float(distance)
+
+        dense_scores = list(scores_by_idx.items())
+        dense_scores.sort(key=lambda item: (-item[1], chunks[item[0]].knowledge_chunk_id.hex))
+        return dense_scores
 
     async def retrieve(self, question: str) -> tuple[AppDbRetrievedEvidence, ...]:
         normalized_question = _normalize_text(question)
@@ -318,19 +376,29 @@ class AppDbChatEvidenceRetriever:
         query_tokens = tokenize_korean_lexical(normalized_question)
         bm25_ranked = _score_bm25(query_tokens, chunks)
 
-        has_chunk_vectors = any(chunk.embedding is not None for chunk in chunks)
-        query_vec = await self._embed_query(normalized_question) if has_chunk_vectors else None
+        has_db_vectors = any(chunk.has_db_embedding for chunk in chunks)
+        has_cache_vectors = any(chunk.embedding is not None for chunk in chunks)
+        query_vec = await self._embed_query(normalized_question) if (has_db_vectors or has_cache_vectors) else None
 
         selected_indices: list[int]
-        if query_vec is not None and has_chunk_vectors:
-            dense_scores: list[tuple[int, float]] = []
-            for idx, chunk in enumerate(chunks):
-                score = _cosine(query_vec, chunk.embedding) if chunk.embedding is not None else -1.0
-                dense_scores.append((idx, score))
-            dense_scores.sort(key=lambda item: (-item[1], chunks[item[0]].knowledge_chunk_id.hex))
+        if query_vec is not None and (has_db_vectors or has_cache_vectors):
+            bm25_ranks = {idx: rank for rank, (idx, score) in enumerate(bm25_ranked[:_POOL_SIZE], start=1) if score > 0}
+            if has_db_vectors:
+                idx_by_chunk_id = {chunk.knowledge_chunk_id: idx for idx, chunk in enumerate(chunks)}
+                dense_scores = await self._query_pgvector_dense_scores(
+                    query_vec=query_vec,
+                    idx_by_chunk_id=idx_by_chunk_id,
+                    bm25_candidate_indices=list(bm25_ranks),
+                    chunks=chunks,
+                )
+            else:
+                dense_scores = [
+                    (idx, _cosine(query_vec, chunk.embedding) if chunk.embedding is not None else -1.0)
+                    for idx, chunk in enumerate(chunks)
+                ]
+                dense_scores.sort(key=lambda item: (-item[1], chunks[item[0]].knowledge_chunk_id.hex))
 
             dense_score_by_idx = dict(dense_scores)
-            bm25_ranks = {idx: rank for rank, (idx, score) in enumerate(bm25_ranked[:_POOL_SIZE], start=1) if score > 0}
             dense_ranks = {idx: rank for rank, (idx, _) in enumerate(dense_scores[:_POOL_SIZE], start=1)}
 
             rrf_scores: list[tuple[int, float]] = []

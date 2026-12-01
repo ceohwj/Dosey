@@ -346,6 +346,83 @@ async def test_app_db_retriever_hybrid_rrf_and_abstention_with_postgres(
         await abstaining_retriever.retrieve("오늘 서울 날씨가 어떤가요?")
 
 
+async def test_app_db_retriever_pgvector_direct_and_html_cleanup(
+    db_session: AsyncSession,
+    tmp_path: Path,
+) -> None:
+    corpus_path = tmp_path / "pgvector_corpus.jsonl"
+    rows = [
+        {
+            "chunk_id": "pgv-001:UD:0",
+            "item_seq": "900000001",
+            "item_name": "가상혈압정",
+            "section": "UD",
+            "content": "<p>성인은&nbsp;1일 1회 1정을 복용하고 CLcr<30mL/min 주의.</p>",
+        },
+        {
+            "chunk_id": "pgv-001:EE:0",
+            "item_seq": "900000001",
+            "item_name": "가상혈압정",
+            "section": "EE",
+            "content": "<p>&nbsp;</p>",
+        },
+        {
+            "chunk_id": "pgv-002:NB:0",
+            "item_seq": "900000002",
+            "item_name": "가상소화정",
+            "section": "NB",
+            "content": "실온 1~30도에 보관하십시오.",
+        },
+    ]
+    corpus_path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8")
+
+    # Blank cleaned row (pgv-001:EE:0) is skipped -> 2 docs, 2 chunks inserted
+    assert await load_corpus_into_session(db_session, corpus_path=corpus_path) == (2, 2)
+
+    chunk_ud = (
+        await db_session.scalars(select(KnowledgeChunk).where(KnowledgeChunk.vector_store_key == "pgv-001:UD:0"))
+    ).one()
+    chunk_nb = (
+        await db_session.scalars(select(KnowledgeChunk).where(KnowledgeChunk.vector_store_key == "pgv-002:NB:0"))
+    ).one()
+    assert "<p>" not in chunk_ud.chunk_text
+    assert "&nbsp;" not in chunk_ud.chunk_text
+    assert "CLcr<30mL/min" in chunk_ud.chunk_text
+
+    chunk_ud.embedding = _unit_vector(1536, 3)
+    chunk_nb.embedding = _two_axis_vector(1536, 0.0, 0.0)
+    chunk_nb.embedding[3] = 0.8
+    chunk_nb.embedding[4] = 0.6
+    await db_session.flush()
+
+    async def _hit_embedder(question: str) -> tuple[float, ...]:
+        del question
+        return tuple(_unit_vector(1536, 3))
+
+    retriever = AppDbChatEvidenceRetriever(
+        session_factory=_shared_session_factory(db_session),
+        query_embedder=_hit_embedder,
+        top_k=2,
+        min_dense_score=0.50,
+    )
+    results = await retriever.retrieve("가상혈압정 용량 알려줘")
+    assert len(results) == 2
+    assert results[0].knowledge_chunk_id == chunk_ud.id
+
+    async def _miss_embedder(question: str) -> tuple[float, ...]:
+        del question
+        return tuple(_unit_vector(1536, 99))
+
+    abstainer = AppDbChatEvidenceRetriever(
+        session_factory=_shared_session_factory(db_session),
+        query_embedder=_miss_embedder,
+        top_k=2,
+        min_dense_score=0.50,
+    )
+    with pytest.raises(ChatCitationRetrievalError, match="threshold"):
+        await abstainer.retrieve("오늘 점심 메뉴 추천해줘")
+
+
 async def test_di_enabled_end_to_end_post_and_get_chat_citations(
     client: AsyncClient,
     db_session: AsyncSession,

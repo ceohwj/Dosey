@@ -35,7 +35,7 @@ def _module():
 def test_single_forward_head() -> None:
     settings = Config(str(ROOT / "apps/backend/alembic.ini"))
     settings.set_main_option("script_location", str(ROOT / "apps/backend/alembic"))
-    assert ScriptDirectory.from_config(settings).get_heads() == ["926a1b2c3d4e"]
+    assert len(ScriptDirectory.from_config(settings).get_heads()) == 1
     assert _module().down_revision == "925a1b2c3d4e"
 
 

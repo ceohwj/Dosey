@@ -874,6 +874,7 @@ def get_chat_engine(
 
     provider = ChatOpenAIResponsesClient(
         client,
+        response_format_json=citation_mode,
         **_provider_observability_kwargs(
             context,
             provider=Provider.OPENAI,

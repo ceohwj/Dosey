@@ -22,7 +22,8 @@ BACKEND_PORT="8001"
 FRONTEND_HOST="localhost"
 FRONTEND_PORT="5174"
 
-DEFAULT_CORPUS_JSONL="/tmp/dosey-mfds-eval-corpus/corpus_chunks.jsonl"
+DEFAULT_CORPUS_JSONL="${HOME}/.cache/dosey/mfds-corpus/corpus_chunks.jsonl"
+LEGACY_CORPUS_JSONL="/tmp/dosey-mfds-eval-corpus/corpus_chunks.jsonl"
 DEFAULT_EMBEDDING_CACHE="/tmp/dosey-mfds-eval-corpus/embeddings_cache.json"
 
 MODE="run"
@@ -207,6 +208,8 @@ uv run --no-sync alembic -c apps/backend/alembic.ini upgrade head
 echo "[3/5] Checking local MFDS eval corpus..."
 if [[ -f "$DEFAULT_CORPUS_JSONL" ]]; then
   uv run --no-sync python scripts/load_local_chat_eval_corpus.py --corpus-path "$DEFAULT_CORPUS_JSONL"
+elif [[ -f "$LEGACY_CORPUS_JSONL" ]]; then
+  uv run --no-sync python scripts/load_local_chat_eval_corpus.py --corpus-path "$LEGACY_CORPUS_JSONL"
 else
   echo "Skipping corpus load ($DEFAULT_CORPUS_JSONL not found)."
 fi

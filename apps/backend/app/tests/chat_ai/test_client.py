@@ -212,3 +212,23 @@ async def test_client_does_not_wrap_programming_errors() -> None:
         await _client(RaisingAsyncOpenAI(error)).generate(
             model="gpt-4o-mini", instructions="rules", input_json="{}", max_output_tokens=800
         )
+
+
+async def test_client_sets_json_text_format_only_when_enabled() -> None:
+    default_sdk = FakeAsyncOpenAI(_response(output_text="평문 답변"))
+    await OpenAIResponsesClient(default_sdk, observability_disabled=True).generate(
+        model="gpt-4o-mini", instructions="rules", input_json="{}", max_output_tokens=800
+    )
+    assert "text" not in default_sdk.responses.kwargs
+
+    json_sdk = FakeAsyncOpenAI(_response(output_text='{"answer": "답변", "claims": []}'))
+    await OpenAIResponsesClient(
+        json_sdk,
+        observability_disabled=True,
+        response_format_json=True,
+    ).generate(model="gpt-4o-mini", instructions="rules", input_json="{}", max_output_tokens=800)
+    text_format = json_sdk.responses.kwargs["text"]["format"]
+    assert text_format["type"] == "json_schema"
+    assert text_format["strict"] is True
+    assert text_format["name"] == "chat_structured_answer"
+    assert text_format["schema"]["required"] == ["answer", "claims"]
