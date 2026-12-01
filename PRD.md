@@ -18,6 +18,13 @@ Human Owner가 다음 고도화 기능을 선정한다. 각 기능은 사용자 
 - 결정: [ADR 0004](docs/adr/0004-chat-rag-measured-slice-selection.md). 정본: [제품 요구사항](docs/designs/guide-chat/chat-rag-measured-slice-requirements.md), [기능 명세](docs/designs/guide-chat/chat-rag-measured-slice-design.md), [구현 계획](docs/designs/guide-chat/chat-rag-measured-slice-plan.md), [중간 실측·비교 결과](docs/designs/guide-chat/chat-rag-measured-slice-results.md).
 - 이 선정은 공유 계약 변경, Source 이용 승인, 공개를 승인하지 않는다.
 
+## 후속 고도화 백로그 (Chat RAG v1 완료 이후)
+
+현재 진행 중인 **복약 Chat RAG 실측 고도화 v1**의 성능 실측·검증을 모두 마친 뒤, 아래 두 작업을 순서대로 검토·진행한다. 이 백로그 등록은 공유 계약 변경이나 외부 공개를 미리 승인하지 않는다.
+
+1. **처방전 미등록 로그인 사용자 복약 챗봇 허용**: 회원가입·로그인한 사용자가 처방전을 먼저 등록하지 않아도 일반 의약품·복약 질문을 할 수 있도록 세션 생성, API 계약, 화면 흐름을 확장한다.
+2. **무료 로컬 한국어 OCR 모델 전환 및 3종 비교 실험**: 기존 유료·만료 외부 OCR API(CLOVA)를 대체하기 위해 Apple M2 16GB 로컬 환경에 부담이 적은 Hugging Face 무료 경량 모델 3종(`PP-OCRv5 Korean ONNX / RapidOCR`, `Surya OCR`, `Qwen2.5-VL-3B-Instruct 4bit (MLX)`)을 기존 처방전 평가셋([OCR 평가 디렉터리](tests/fixtures/ocr/evaluation))으로 비교 측정한 뒤 최종 모델을 결정한다.
+
 ## 완료 기준
 
 - 기능의 문제·대안·선택 이유와 남은 tradeoff를 설명할 수 있다.

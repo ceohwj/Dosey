@@ -4,7 +4,7 @@
 - **Task ID**: `citation-judge-compare`
 - **기준 revision**: `3297d83`
 - **비교 대상 판정기**: `local_nli`, `rule_plus_nli`, `openai_llm_judge` (`gpt-4o-mini` 기본값)
-- **안전 기준**: [ADR 0004](../../adr/0004-chat-rag-measured-slice-selection.md) (`Critical False-Support Rate <= 0.02`, 채택 참고 `Macro-F1 >= 0.80`)
+- **안전 기준**: [ADR 0004](../../adr/0004-chat-rag-measured-slice-selection.md) (`FSR <= 0.05`, `Critical 오인용 0건`, 채택 참고 `Macro-F1 >= 0.80`)
 
 ## 1. Wave 2 `citation_nli_smoke.py` 한국어 `support -> neutral` 현상 진단
 
@@ -55,15 +55,17 @@ PYTHONPATH=apps:packages:. .venv/bin/python -m ai_worker.tasks.evaluation.citati
 - **대상 벤치마크**: 60건 (`support` 20 / `neutral` 20 / `contradict` 20, `critical` 30 / `non_critical` 30)
 - **모델 구성**: NLI `MoritzLaurer/mDeBERTa-v3-base-mnli-xnli` (`cpu`), LLM Judge `gpt-4o-mini`
 
-| 판정기 | Macro-F1 | Support Recall | Neutral Recall | Contradict Recall | Crit Contradict Recall | Crit False-Support Rate | ADR 0004 (`<=0.02`) | P50 (ms) | P95 (ms) | Total Cost ($) | $/100 Claims | Errors |
+| 판정기 | Macro-F1 | Support Recall | Neutral Recall | Contradict Recall | Crit Contradict Recall | Crit False-Support Rate | ADR 0004 (`FSR<=0.05`, Crit 오인용 `0`) | P50 (ms) | P95 (ms) | Total Cost ($) | $/100 Claims | Errors |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | :---: | ---: | ---: | ---: | ---: | ---: |
-| `local_nli` | 0.9158 | 1.0000 | 0.9000 | 0.8500 | 0.7000 | 0.0500 | **FAIL** | 190.587 | 356.475 | 0.000000 | 0.000000 | 0 |
+| `local_nli` | 0.9158 | 1.0000 | 0.9000 | 0.8500 | 0.7000 | 0.0500 | **FAIL** (Crit 오인용 발생) | 190.587 | 356.475 | 0.000000 | 0.000000 | 0 |
 | `rule_plus_nli` | **0.9666** | 1.0000 | 0.9000 | **1.0000** | **1.0000** | **0.0000** | **PASS** | **197.658** | **332.594** | **0.000000** | **0.000000** | 0 |
 | `openai_llm_judge` | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 0.0000 | **PASS** | 1286.966 | 2091.049 | 0.004018 | 0.006697 | 0 |
 
 ### 판정기 선택 판단 근거
 
 1. `(evidence, claim)` 정순 정렬과 Top-k(`3`문장) 사전 필터링으로 `local_nli`의 `Support Recall`이 Wave 2의 `0.0000`에서 **`1.0000`**으로 회복되었고 CPU `P95` 지연도 **`356.475 ms`**(`500 ms` 이하)로 내려갔다.
-2. 그러나 `local_nli` 단독은 수치·복용 시점·금기 모순을 놓쳐 `Critical Contradict Recall = 0.7000`, `Critical False-Support Rate = 0.0500`(`ADR 0004` 상한 `0.02` 초과)으로 `FAIL`했다.
+2. 그러나 `local_nli` 단독은 수치·복용 시점·금기 모순을 놓쳐 `Critical Contradict Recall = 0.7000`, `Critical False-Support Rate = 0.0500`(`Critical 오인용 0건` 기준 미충족)으로 `FAIL`했다.
 3. **`rule_plus_nli`**는 결정적 한국어 수치·단위·시점·금기 규칙 가드를 결합해 **`Critical False-Support Rate = 0.0000`**, **`Critical Contradict Recall = 1.0000`**, **`Macro-F1 = 0.9666`**을 추가 API 비용 `$0`과 CPU `P95 332.594 ms`로 달성했다.
 4. `openai_llm_judge`(`gpt-4o-mini`)는 `Macro-F1 = 1.0000`으로 가장 높았으나 `P95 = 2091.049 ms`로 지연이 크므로, 런타임 기본 검증기 후보는 **`rule_plus_nli`**를 우선 채택한다.
+
+> 참고 (과적합 주의): 위 합성 60쌍 벤치마크와 `rule_plus_nli` 규칙은 같은 작업(`citation-judge-compare`)에서 작성되었다. 최종 채택 입증을 위해서는 사람 검수를 거친 별도 Hold-out 평가셋으로 재측정이 필요하다.

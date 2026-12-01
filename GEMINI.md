@@ -20,4 +20,11 @@ Keep file ownership disjoint across concurrent workers, bound auto-repair loops 
 - 결론을 먼저 쓰고 표·개조식 중심의 짧은 완결문으로 작성하며, 3단계 이상 흐름이나 구조는 Mermaid 그림을 포함한다.
 - 전문 용어와 약어는 첫 등장에서 쉬운 한국어 뜻으로 풀어 쓰고, 영문으로 먼저 올린 뒤 고치지 않고 처음부터 한국어 기준으로 작성한다.
 
+## 설계 · 코드 · 평가 검수 원칙
+
+- 사용자가 낯설 수 있는 개념·구조·선택지는 구현 전에 먼저 물어보고 확인한 뒤 간결하게 설계한다.
+- 과도한 추상화, 불필요한 래퍼, 유지보수하기 어려운 복잡한 구조는 빼고 실무에서 널리 쓰는 단순하고 읽기 쉬운 코드로 작성한다.
+- 평가 기준, 실험 설계, 합성 질의, 정답셋(Gold Dataset), 결과 검증 자료는 코드 안에 숨기지 않고 사용자가 직접 열어 보고 검수할 수 있는 형태(표·CSV·JSONL·Markdown)로 먼저 제시한다.
+- 규칙·프롬프트 조정에 쓴 데이터와 최종 성능 평가 데이터(Hold-out)를 분리해 과적합을 방지한다.
+
 This file is a thin entry point to the shared policies, not a duplicate product specification or an approval authority.

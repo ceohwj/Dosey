@@ -21,6 +21,7 @@
    - `neutral` Claim은 비치명적 일반 안내만 "확인 필요"로 표시하고 지표 분모에 포함. Critical·`contradict` Claim은 항상 제외
    - Safety 회귀셋 `SAFETY_REGRESSION` 93건은 최종 1회만 사용, 악화 0건
 3. **Source**: nedrug 허가사항 XML(효능효과·용법용량·사용상의 주의사항), 약 200개 제품, 흔한 성분 군집 중심. 원문은 로컬 private 디렉터리에만 둔다. 이용 조건이 불명확하면 코퍼스 작업을 멈추고 다시 결정한다.
+   - **2026-11-26 보완 결정 (Human Owner)**: 비공개 로컬 평가 코퍼스 구축 범위를 공공데이터포털 API `15095677` (`getDrugPrdtPrmsnDtlInq06`) 30~50개 시드 품목으로 좁혀 진행했다(실측 수집 26개 품목·964청크, 상세 기록: [코퍼스 구축 기록](../archive/testing/chat-rag-mfds-eval-corpus-20261126.md)). 기존 채택 기준(Recall@5 ≥ 0.90, FSR ≤ 0.05 등) 자체는 바꾸지 않는다.
 4. **Chat DTO**: 하위 호환 선택 필드 추가만 허용한다. 실제 계약 변경은 baseline 추적 뒤 `CONTRACT_REQUEST`로 따로 결정한다.
 5. **외부 API**: OpenAI만 사용하고 LLM Judge는 생성 모델과 다른 모델을 쓴다. 보내는 내용은 합성 질의와 공개 문서로 한정한다. 4주 합계 US$30, 80%에서 멈춘다.
 
