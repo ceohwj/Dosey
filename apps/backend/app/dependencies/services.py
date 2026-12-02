@@ -872,16 +872,20 @@ def get_chat_engine(
     else:
         prompt_version = CHAT_PROMPT_VERSION
 
-    provider = ChatOpenAIResponsesClient(
-        client,
-        response_format_json=citation_mode,
-        **_provider_observability_kwargs(
-            context,
-            provider=Provider.OPENAI,
-            operation=ProviderOperation.CHAT_GENERATION,
-            prompt_version=prompt_version,
-        ),
+    provider_kwargs = _provider_observability_kwargs(
+        context,
+        provider=Provider.OPENAI,
+        operation=ProviderOperation.CHAT_GENERATION,
+        prompt_version=prompt_version,
     )
+    if citation_mode:
+        provider = ChatOpenAIResponsesClient(
+            client,
+            response_format_json=True,
+            **provider_kwargs,
+        )
+    else:
+        provider = ChatOpenAIResponsesClient(client, **provider_kwargs)
     if citation_mode:
         return ChatGeneratorEngine(
             provider=provider,
