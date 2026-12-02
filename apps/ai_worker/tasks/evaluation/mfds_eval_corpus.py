@@ -52,6 +52,14 @@ _UNSAFE_XML_DECL_RE = re.compile(r"<!\s*(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
 _PERCENT_ENCODED_RE = re.compile(r"%[0-9A-Fa-f]{2}")
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=(?<!\d)\.)\s+|(?<=[!?。！？…])\s+")
 _WHITESPACE_RE = re.compile(r"\s+")
+_HTML_TAG_STRIP_RE = re.compile(
+    r"</?(?:p|br|div|span|table|thead|tbody|tfoot|tr|td|th|col|colgroup|sup|sub|b|strong|i|em|u|ul|ol|li|font|h[1-6]|img|a|caption|section|article|paragraph|doc)\b[^>]*>",
+    re.IGNORECASE,
+)
+_TRUNCATED_HTML_TAIL_RE = re.compile(
+    r"<(?:td|tr|table|tbody|thead|span|div|p|font)\b[^>]*$",
+    re.IGNORECASE,
+)
 _AUTH_ERROR_CODES = frozenset({"20", "30", "31"})
 _RATE_LIMIT_CODES = frozenset({"22"})
 
@@ -106,6 +114,98 @@ DEFAULT_EVAL_SEED_ITEMS: tuple[tuple[str, str], ...] = (
     ("싱귤레어정", "allergy_respiratory"),
     ("씨잘정", "allergy_respiratory"),
     ("코대원포르테시럽", "allergy_respiratory"),
+)
+
+# Extended 120-item pool (preserves all 40 default seeds first, adding 80 common Korean prescriptions/OTC).
+EXTENDED_EVAL_SEED_ITEMS: tuple[tuple[str, str], ...] = DEFAULT_EVAL_SEED_ITEMS + (
+    # hypertension_cardio (10)
+    ("엑스포지정", "hypertension"),
+    ("카나브정", "hypertension"),
+    ("올메텍정", "hypertension"),
+    ("아프로벨정", "hypertension"),
+    ("미카르디스정", "hypertension"),
+    ("디오반필름코팅정", "hypertension"),
+    ("자니딥정", "hypertension"),
+    ("콩코르정", "hypertension"),
+    ("라식스정", "hypertension"),
+    ("알닥톤필름코팅정", "hypertension"),
+    # diabetes (10)
+    ("아마릴정", "diabetes"),
+    ("액토스정", "diabetes"),
+    ("트라젠타정", "diabetes"),
+    ("트라젠타듀오정", "diabetes"),
+    ("제미글로정", "diabetes"),
+    ("제미메트서방정", "diabetes"),
+    ("테넬리아정", "diabetes"),
+    ("슈글렛정", "diabetes"),
+    ("가브스정", "diabetes"),
+    ("글루코파지엑스알서방정", "diabetes"),
+    # dyslipidemia (8)
+    ("바이토린정", "dyslipidemia"),
+    ("조코정", "dyslipidemia"),
+    ("리피로우정", "dyslipidemia"),
+    ("크레젯정", "dyslipidemia"),
+    ("에제트롤정", "dyslipidemia"),
+    ("리피딜슈프라정", "dyslipidemia"),
+    ("오마코연질캡슐", "dyslipidemia"),
+    ("로바로드정", "dyslipidemia"),
+    # gi_ppi (10)
+    ("판토록정", "gi_ppi"),
+    ("란스톤엘에프디티정", "gi_ppi"),
+    ("파리에트정", "gi_ppi"),
+    ("놀텍정", "gi_ppi"),
+    ("스티렌정", "gi_ppi"),
+    ("모티리톤정", "gi_ppi"),
+    ("가스모틴정", "gi_ppi"),
+    ("알마겔현탁액", "gi_ppi"),
+    ("개비스콘더블액션현탁액", "gi_ppi"),
+    ("우루사정", "gi_ppi"),
+    # analgesic_nsaid (10)
+    ("낙센정", "analgesic_nsaid"),
+    ("부루펜정", "analgesic_nsaid"),
+    ("덱시부프로펜정", "analgesic_nsaid"),
+    ("모빅캡슐", "analgesic_nsaid"),
+    ("에어탈정", "analgesic_nsaid"),
+    ("록소닌정", "analgesic_nsaid"),
+    ("아세클로페낙정", "analgesic_nsaid"),
+    ("타이레놀이알서방정", "analgesic_nsaid"),
+    ("게보린정", "analgesic_nsaid"),
+    ("이지엔6이브연질캡슐", "analgesic_nsaid"),
+    # allergy_respiratory (10)
+    ("클라리틴정", "allergy_respiratory"),
+    ("아젭틴정", "allergy_respiratory"),
+    ("무코펙트정", "allergy_respiratory"),
+    ("엘도스캡슐", "allergy_respiratory"),
+    ("세토펜정", "allergy_respiratory"),
+    ("베포타스틴베실산염정", "allergy_respiratory"),
+    ("타리온정", "allergy_respiratory"),
+    ("몬테루카스트나트륨정", "allergy_respiratory"),
+    ("코푸시럽", "allergy_respiratory"),
+    ("아스베린정", "allergy_respiratory"),
+    # antibiotics_antiviral (8)
+    ("오구멘틴정", "antibiotics"),
+    ("크라목신정", "antibiotics"),
+    ("세파클러캡슐", "antibiotics"),
+    ("지스로맥스정", "antibiotics"),
+    ("크라비트정", "antibiotics"),
+    ("레보플록사신정", "antibiotics"),
+    ("바라크루드정", "antiviral"),
+    ("비리어드정", "antiviral"),
+    # urology_neurology_bone (14)
+    ("하루날디정", "urology"),
+    ("아보다트연질캡슐", "urology"),
+    ("프로페시아정", "urology"),
+    ("베시케어정", "urology"),
+    ("리리카캡슐", "neurology"),
+    ("뉴론틴캡슐", "neurology"),
+    ("리보트릴정", "neurology"),
+    ("스틸녹스정", "neurology"),
+    ("글리아티린연질캡슐", "neurology"),
+    ("아리셉트정", "neurology"),
+    ("포사맥스정", "bone"),
+    ("본비바정", "bone"),
+    ("알렌드론산나트륨정", "bone"),
+    ("소론도정", "steroid"),
 )
 
 
@@ -165,7 +265,10 @@ class BuildCorpusResult:
 
 
 def _normalize_text(value: str) -> str:
-    normalized = unicodedata.normalize("NFC", value.replace("\r\n", "\n").replace("\r", "\n"))
+    unescaped = html.unescape(value.replace("\r\n", "\n").replace("\r", "\n"))
+    without_tags = _HTML_TAG_STRIP_RE.sub(" ", unescaped)
+    without_tail = _TRUNCATED_HTML_TAIL_RE.sub("", without_tags)
+    normalized = unicodedata.normalize("NFC", without_tail)
     return _WHITESPACE_RE.sub(" ", normalized).strip()
 
 
@@ -719,12 +822,14 @@ def load_seed_items(
     seed_file: Path | None = None,
     *,
     limit: int = DEFAULT_SEED_LIMIT,
+    seed_set: Literal["default", "extended"] = "default",
 ) -> tuple[tuple[str, str], ...]:
-    """Load `(drug_query_name, category)` pairs from `seed_file` or default curated seeds."""
+    """Load `(drug_query_name, category)` pairs from `seed_file` or curated seed pool."""
     if limit < 1:
         raise ValueError("--limit must be at least 1.")
     if seed_file is None:
-        return DEFAULT_EVAL_SEED_ITEMS[:limit]
+        pool = EXTENDED_EVAL_SEED_ITEMS if seed_set == "extended" else DEFAULT_EVAL_SEED_ITEMS
+        return pool[:limit]
 
     raw = seed_file.read_text(encoding="utf-8")
     stripped = raw.strip()
@@ -743,6 +848,7 @@ async def build_mfds_eval_corpus(
     limit: int = DEFAULT_SEED_LIMIT,
     endpoint_url: str = DEFAULT_ENDPOINT_URL,
     seed_file: Path | None = None,
+    seed_set: Literal["default", "extended"] = "default",
     dry_run: bool = False,
     client: httpx.AsyncClient | None = None,
     env: Mapping[str, str] | None = None,
@@ -750,7 +856,7 @@ async def build_mfds_eval_corpus(
 ) -> BuildCorpusResult:
     """Fetch MFDS drug label sections and write local-only `corpus_chunks.jsonl` + `manifest.json`."""
     safe_output_dir = validate_output_dir_outside_repo(output_dir, repo_root=repo_root)
-    seeds = load_seed_items(seed_file, limit=limit)
+    seeds = load_seed_items(seed_file, limit=limit, seed_set=seed_set)
 
     if dry_run:
         return BuildCorpusResult(
@@ -921,6 +1027,12 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional JSON or TSV/text seed file overriding DEFAULT_EVAL_SEED_ITEMS.",
     )
+    parser.add_argument(
+        "--seed-set",
+        choices=("default", "extended"),
+        default="default",
+        help="Curated seed pool to use when --seed-file is omitted (default=40, extended=120).",
+    )
     return parser
 
 
@@ -934,6 +1046,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 limit=args.limit,
                 endpoint_url=args.endpoint_url,
                 seed_file=args.seed_file,
+                seed_set=args.seed_set,
                 dry_run=args.dry_run,
             )
         )

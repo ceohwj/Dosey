@@ -98,6 +98,10 @@ class KnowledgeChunk(Base):
             "(content_hash ~ '^[0-9a-f]{64}$' AND length(trim(normalization_version)) > 0)",
             name="chk_knowledge_chunk_evidence_shape",
         ),
+        CheckConstraint(
+            "embedding IS NULL OR vector_dims(embedding) BETWEEN 1 AND 2000",
+            name="chk_knowledge_chunk_embedding_dimension",
+        ),
         CheckConstraint("knowledge_index_lock_marker = 0", name="chk_knowledge_chunk_knowledge_index_lock_marker"),
     )
 
@@ -114,6 +118,7 @@ class KnowledgeChunk(Base):
     vector_store_key: Mapped[str | None] = mapped_column(String(255), nullable=True, unique=True)
     content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     normalization_version: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    embedding: Mapped[list[float] | None] = mapped_column(VECTOR(), nullable=True)
     knowledge_index_lock_marker: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

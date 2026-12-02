@@ -39,6 +39,48 @@ class ChatProvider(Protocol):
     ) -> ProviderChatResponse: ...
 
 
+_CLAIM_CITATION_TEXT_FORMAT: dict[str, Any] = {
+    "format": {
+        "type": "json_schema",
+        "name": "chat_structured_answer",
+        "strict": True,
+        "schema": {
+            "type": "object",
+            "properties": {
+                "answer": {"type": "string"},
+                "claims": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "claim_key": {"type": "string"},
+                            "claim_text": {"type": "string"},
+                            "claim_kind": {
+                                "type": "string",
+                                "enum": ["critical", "non_critical"],
+                            },
+                            "evidence_chunk_ids": {
+                                "type": "array",
+                                "items": {"type": "string"},
+                            },
+                        },
+                        "required": [
+                            "claim_key",
+                            "claim_text",
+                            "claim_kind",
+                            "evidence_chunk_ids",
+                        ],
+                        "additionalProperties": False,
+                    },
+                },
+            },
+            "required": ["answer", "claims"],
+            "additionalProperties": False,
+        },
+    }
+}
+
+
 class OpenAIResponsesClient:
     def __init__(
         self,
@@ -48,8 +90,10 @@ class OpenAIResponsesClient:
         descriptor: ProviderCallDescriptor | None = None,
         call_logger: ProviderCallLogger = provider_call_logger,
         observability_disabled: bool = False,
+        response_format_json: bool = False,
     ) -> None:
         self._client = client
+        self._response_format_json = response_format_json
         self._observer = ProviderCallObserver(
             context=context,
             descriptor=descriptor,
@@ -66,16 +110,19 @@ class OpenAIResponsesClient:
         max_output_tokens: int,
     ) -> ProviderChatResponse:
         span = self._observer.start(requested_model=model)
+        request_kwargs: dict[str, Any] = {
+            "model": model,
+            "instructions": instructions,
+            "input": [{"role": "user", "content": input_json}],
+            "max_output_tokens": max_output_tokens,
+            "store": False,
+            "stream": False,
+            "temperature": 0,
+        }
+        if self._response_format_json:
+            request_kwargs["text"] = _CLAIM_CITATION_TEXT_FORMAT
         try:
-            response = await self._client.responses.create(
-                model=model,
-                instructions=instructions,
-                input=[{"role": "user", "content": input_json}],
-                max_output_tokens=max_output_tokens,
-                store=False,
-                stream=False,
-                temperature=0,
-            )
+            response = await self._client.responses.create(**request_kwargs)
         except asyncio.CancelledError:
             self._observer.failed(
                 span,
