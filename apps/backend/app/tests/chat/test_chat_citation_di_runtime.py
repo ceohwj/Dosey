@@ -26,6 +26,8 @@ from app.core.chat_citation_retrieval import (
     CACHE_SCHEMA_VERSION,
     AppDbChatEvidenceRetriever,
     ChatCitationRetrievalError,
+    extract_query_drug_mentions,
+    format_contextual_chunk_text,
 )
 from app.core.config import Config, Env
 from app.dependencies.security import get_request_user
@@ -654,3 +656,95 @@ async def test_di_enabled_end_to_end_post_and_get_chat_citations(
     assistant_msgs = [m for m in get_resp.json()["data"]["messages"] if m["role"] == "ASSISTANT"]
     assert len(assistant_msgs) == 1
     assert len(assistant_msgs[0]["citations"]) == 1
+
+
+def test_contextual_chunk_formatting_and_query_drug_mention_extraction() -> None:
+    formatted = format_contextual_chunk_text(
+        title="노바스크정5밀리그람(암로디핀베실산염)",
+        section_code="NB",
+        chunk_text="자몽주스와 병용 시 혈중 농도가 증가할 수 있다.",
+    )
+    assert (
+        formatted
+        == "[노바스크정5밀리그람(암로디핀베실산염) | 사용상의 주의사항] 자몽주스와 병용 시 혈중 농도가 증가할 수 있다."
+    )
+    assert (
+        format_contextual_chunk_text(
+            title="노바스크정5밀리그람(암로디핀베실산염)",
+            section_code="NB",
+            chunk_text=formatted,
+        )
+        == formatted
+    )
+
+    assert extract_query_drug_mentions("게보린정 하루 복용량 알려줘") == ("게보린정",)
+    assert extract_query_drug_mentions("이지엔6이브연질캡슐 빈속에 먹어도 돼?") == ("이지엔6이브연질캡슐",)
+    assert extract_query_drug_mentions("복용 일정과 용량 조정 방법 알려줘") == ()
+    assert extract_query_drug_mentions("불안정형 협심증 증상이 있어") == ()
+
+
+async def test_app_db_retriever_contextual_scoping_and_unlisted_drug_guard(
+    db_session: AsyncSession,
+    tmp_path: Path,
+) -> None:
+    from scripts.load_local_chat_eval_corpus import embed_missing_chunks_in_session
+
+    corpus_path = tmp_path / "scoped_corpus.jsonl"
+    rows = [
+        {
+            "chunk_id": "ctx-001:NB:0",
+            "item_seq": "910000001",
+            "item_name": "가상고지혈정10밀리그램(로수바스타틴)",
+            "section": "NB",
+            "content": "이 약은 피브레이트 계열 약물과 병용 시 근육통 위험이 증가할 수 있다.",
+        },
+        {
+            "chunk_id": "ctx-002:NB:0",
+            "item_seq": "910000002",
+            "item_name": "가상위장정20밀리그램(파모티딘)",
+            "section": "NB",
+            "content": "고지혈증 환자나 피브레이트 계열 병용 환자와는 다른 위장약 주의사항이며 근육통 이상반응 보고가 있다.",
+        },
+    ]
+    corpus_path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8")
+    assert await load_corpus_into_session(db_session, corpus_path=corpus_path) == (2, 2)
+
+    captured_inputs: list[list[str]] = []
+
+    class _FakeEmbeddings:
+        async def create(self, *, input: list[str], model: str, dimensions: int, encoding_format: str) -> Any:
+            del model, dimensions, encoding_format
+            captured_inputs.append(list(input))
+            vecs = [_two_axis_vector(1536, 0.8, 0.6) for _ in input]
+            return SimpleNamespace(
+                data=[SimpleNamespace(embedding=v) for v in vecs],
+                usage=SimpleNamespace(prompt_tokens=20),
+            )
+
+    fake_openai = cast(AsyncOpenAI, SimpleNamespace(embeddings=_FakeEmbeddings()))
+    embedded_count, _, _ = await embed_missing_chunks_in_session(
+        db_session,
+        openai_client=fake_openai,
+        reembed=True,
+    )
+    assert embedded_count == 2
+    assert any(
+        text.startswith("[가상고지혈정10밀리그램(로수바스타틴) | 사용상의 주의사항]") for text in captured_inputs[0]
+    )
+
+    async def _shared_embedder(question: str) -> tuple[float, ...]:
+        del question
+        return tuple(_two_axis_vector(1536, 0.8, 0.6))
+
+    retriever = AppDbChatEvidenceRetriever(
+        session_factory=_shared_session_factory(db_session),
+        query_embedder=_shared_embedder,
+        top_k=1,
+        min_dense_score=0.50,
+    )
+    results = await retriever.retrieve("가상고지혈정 피브레이트 근육통 주의해야 해?")
+    assert len(results) == 1
+    assert "가상고지혈정10밀리그램" in results[0].locator
+
+    with pytest.raises(ChatCitationRetrievalError, match="not present"):
+        await retriever.retrieve("미등록감기정 복용량 알려줘")
