@@ -1,6 +1,6 @@
 # 개발 실패·기각 기록 안내
 
-반복 작업 전에 실패·기각 근거와 재검토 조건을 확인한다. 이 디렉터리는 개발 과정의 비민감 증거를 연결하며 제품 결정·안전 승인·의료 판단이나 task 진행 정본을 만들지 않는다. 실제 기록: [file URI 검사 누락](20261111-hygiene-file-uri.md), [검토 복사본 inventory 충돌](20261111-test-snapshot-inventory.md). 분류와 검증 범위는 해당 기록의 증거를 확인한다.
+반복 작업 전에 실패·기각 근거와 재검토 조건을 확인한다. 이 디렉터리는 개발 과정의 비민감 증거를 연결하며 제품 결정·안전 승인·의료 판단이나 task 진행 정본을 만들지 않는다. 실제 기록: [file URI 검사 누락](20261111-hygiene-file-uri.md), [검토 복사본 inventory 충돌](20261111-test-snapshot-inventory.md), [복약 Chat RAG 검색 실패 분석 및 문맥 청킹 개선](20261202-chat-rag-retrieval-failure-analysis.md). 분류와 검증 범위는 해당 기록의 증거를 확인한다.
 
 ## 분류와 재사용
 

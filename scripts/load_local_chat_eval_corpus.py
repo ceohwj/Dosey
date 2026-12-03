@@ -22,6 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import config
+from app.core.chat_citation_retrieval import extract_section_code, format_contextual_chunk_text
 from app.core.db.databases import AsyncSessionFactory, close_database
 from app.models.knowledge import (
     KnowledgeChunk,
@@ -227,20 +228,24 @@ async def embed_missing_chunks_in_session(
     openai_client: AsyncOpenAI,
     embedding_model: str = DEFAULT_EMBEDDING_MODEL,
     embedding_dimensions: int = DEFAULT_EMBEDDING_DIMENSIONS,
+    reembed: bool = False,
 ) -> tuple[int, int, float]:
-    """Batch-embed active `LEGACY_V1` chunks whose `embedding` column is NULL."""
+    """Batch-embed active `LEGACY_V1` chunks with `[title | section]` contextual headers."""
+    conditions = [
+        KnowledgeDocument.document_status == KnowledgeDocumentStatus.ACTIVE,
+        KnowledgeDocument.record_contract_version == KnowledgeDocumentContractVersion.LEGACY_V1,
+        KnowledgeChunk.content_hash.is_not(None),
+    ]
+    if not reembed:
+        conditions.append(KnowledgeChunk.embedding.is_(None))
+
     stmt = (
-        select(KnowledgeChunk)
+        select(KnowledgeChunk, KnowledgeDocument.title)
         .join(KnowledgeDocument, KnowledgeChunk.knowledge_document_id == KnowledgeDocument.id)
-        .where(
-            KnowledgeDocument.document_status == KnowledgeDocumentStatus.ACTIVE,
-            KnowledgeDocument.record_contract_version == KnowledgeDocumentContractVersion.LEGACY_V1,
-            KnowledgeChunk.content_hash.is_not(None),
-            KnowledgeChunk.embedding.is_(None),
-        )
+        .where(*conditions)
         .order_by(KnowledgeChunk.knowledge_document_id, KnowledgeChunk.chunk_index)
     )
-    pending = list((await session.execute(stmt)).scalars().all())
+    pending: list[tuple[KnowledgeChunk, str]] = [(row[0], str(row[1])) for row in (await session.execute(stmt)).all()]
     if not pending:
         return 0, 0, 0.0
 
@@ -248,8 +253,16 @@ async def embed_missing_chunks_in_session(
     total_tokens = 0
     for start in range(0, len(pending), _EMBED_BATCH_SIZE):
         batch = pending[start : start + _EMBED_BATCH_SIZE]
+        batch_inputs = [
+            format_contextual_chunk_text(
+                title=doc_title,
+                section_code=extract_section_code(chunk.normalization_version, chunk.vector_store_key),
+                chunk_text=chunk.chunk_text,
+            )
+            for chunk, doc_title in batch
+        ]
         response = await openai_client.embeddings.create(
-            input=[chunk.chunk_text for chunk in batch],
+            input=batch_inputs,
             model=embedding_model,
             dimensions=embedding_dimensions,
             encoding_format="float",
@@ -257,7 +270,7 @@ async def embed_missing_chunks_in_session(
         usage = getattr(response, "usage", None)
         if usage is not None and getattr(usage, "prompt_tokens", None):
             total_tokens += int(usage.prompt_tokens)
-        for chunk, emb_item in zip(batch, response.data, strict=True):
+        for (chunk, _doc_title), emb_item in zip(batch, response.data, strict=True):
             chunk.embedding = _l2_normalize(emb_item.embedding, expected_dim=embedding_dimensions)
             chunk.embedding_model = embedding_model
             embedded_count += 1
@@ -267,7 +280,7 @@ async def embed_missing_chunks_in_session(
     return embedded_count, total_tokens, cost_usd
 
 
-async def _run(corpus_path: Path, *, embed: bool) -> tuple[int, int, int, int, float]:
+async def _run(corpus_path: Path, *, embed: bool, reembed: bool = False) -> tuple[int, int, int, int, float]:
     _require_local_database()
     try:
         async with AsyncSessionFactory() as session:
@@ -284,6 +297,7 @@ async def _run(corpus_path: Path, *, embed: bool) -> tuple[int, int, int, int, f
                     embedded_count, total_tokens, cost_usd = await embed_missing_chunks_in_session(
                         session,
                         openai_client=client,
+                        reembed=reembed,
                     )
                 finally:
                     await client.close()
@@ -309,9 +323,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         action="store_true",
         help="Generate OpenAI embeddings and populate knowledge_chunk.embedding (pgvector) for NULL rows.",
     )
+    parser.add_argument(
+        "--reembed",
+        action="store_true",
+        help="Re-compute embeddings for all active chunks (requires --embed).",
+    )
     args = parser.parse_args(list(argv) if argv is not None else None)
     docs_added, chunks_added, embedded_count, total_tokens, cost_usd = asyncio.run(
-        _run(args.corpus_path, embed=args.embed)
+        _run(args.corpus_path, embed=args.embed, reembed=args.reembed)
     )
     print(
         f"Loaded local eval corpus: docs_added={docs_added}, chunks_added={chunks_added}, "
