@@ -291,6 +291,10 @@ class Config(BaseSettings):
     CHAT_CITATION_RAG_WARMUP_NLI: bool = True
     CHAT_CITATION_RAG_TOP_K: int = 5
     CHAT_CITATION_RAG_MIN_DENSE_SCORE: float = 0.50
+    CHAT_CITATION_RAG_RERANK_ENABLED: bool = True
+    CHAT_CITATION_RAG_RERANK_MODEL: str = "gpt-4o-mini"
+    CHAT_CITATION_RAG_RERANK_POOL_SIZE: int = 15
+    CHAT_CITATION_RAG_RERANK_TIMEOUT_SECONDS: float = 8.0
     SOURCE591_STAGING_DB_HOST: str = ""
     SOURCE591_STAGING_DB_PORT: int = 5432
     SOURCE591_CONSUMER_PASSWORD: SecretStr | None = None
@@ -359,6 +363,13 @@ class Config(BaseSettings):
             raise ValueError("CHAT_CITATION_RAG_TOP_K must be between 1 and 5")
         if not 0.0 <= self.CHAT_CITATION_RAG_MIN_DENSE_SCORE <= 1.0:
             raise ValueError("CHAT_CITATION_RAG_MIN_DENSE_SCORE must be in [0, 1]")
+        if not 1 <= self.CHAT_CITATION_RAG_RERANK_POOL_SIZE <= 20:
+            raise ValueError("CHAT_CITATION_RAG_RERANK_POOL_SIZE must be between 1 and 20")
+        if (
+            not math.isfinite(self.CHAT_CITATION_RAG_RERANK_TIMEOUT_SECONDS)
+            or self.CHAT_CITATION_RAG_RERANK_TIMEOUT_SECONDS <= 0
+        ):
+            raise ValueError("CHAT_CITATION_RAG_RERANK_TIMEOUT_SECONDS must be a positive finite number")
         if not self.CHAT_CITATION_RAG_ENABLED:
             return self
         if self.ENV is not Env.LOCAL:
