@@ -22,6 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 import app.dependencies.services as services_dep
+from app.core.chat_citation_reranker import OpenAILlmReranker
 from app.core.chat_citation_retrieval import (
     CACHE_SCHEMA_VERSION,
     AppDbChatEvidenceRetriever,
@@ -32,6 +33,7 @@ from app.core.chat_citation_retrieval import (
 from app.core.config import Config, Env
 from app.dependencies.security import get_request_user
 from app.dependencies.services import (
+    build_configured_chat_citation_retriever,
     get_chat_citation_retriever,
     get_chat_citation_validator,
     get_chat_engine,
@@ -162,6 +164,24 @@ def test_chat_citation_rag_config_guards() -> None:
 
     with pytest.raises(ValidationError, match="CHAT_CITATION_RAG_MIN_DENSE_SCORE"):
         Config.model_validate(_local_config_overrides(CHAT_CITATION_RAG_MIN_DENSE_SCORE=1.2))
+
+    with pytest.raises(ValidationError, match="CHAT_CITATION_RAG_RERANK_POOL_SIZE"):
+        Config.model_validate(_local_config_overrides(CHAT_CITATION_RAG_RERANK_POOL_SIZE=0))
+
+    with pytest.raises(ValidationError, match="CHAT_CITATION_RAG_RERANK_TIMEOUT_SECONDS"):
+        Config.model_validate(_local_config_overrides(CHAT_CITATION_RAG_RERANK_TIMEOUT_SECONDS=0))
+
+
+def test_build_configured_chat_citation_retriever_reranker_wiring(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_openai = cast(AsyncOpenAI, SimpleNamespace())
+    monkeypatch.setattr(services_dep.config, "CHAT_CITATION_RAG_EMBEDDING_CACHE_PATH", "")
+    monkeypatch.setattr(services_dep.config, "CHAT_CITATION_RAG_RERANK_ENABLED", True)
+    enabled_retriever = build_configured_chat_citation_retriever(fake_openai)
+    assert isinstance(enabled_retriever._reranker, OpenAILlmReranker)
+
+    monkeypatch.setattr(services_dep.config, "CHAT_CITATION_RAG_RERANK_ENABLED", False)
+    disabled_retriever = build_configured_chat_citation_retriever(fake_openai)
+    assert disabled_retriever._reranker is None
 
 
 def test_rule_plus_nli_validator_warmup_loads_once(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -748,3 +768,68 @@ async def test_app_db_retriever_contextual_scoping_and_unlisted_drug_guard(
 
     with pytest.raises(ChatCitationRetrievalError, match="not present"):
         await retriever.retrieve("미등록감기정 복용량 알려줘")
+
+
+async def test_app_db_retriever_stage2_reranker_wiring(
+    db_session: AsyncSession,
+    tmp_path: Path,
+) -> None:
+    from scripts.load_local_chat_eval_corpus import embed_missing_chunks_in_session
+
+    corpus_path = tmp_path / "rerank_corpus.jsonl"
+    rows = [
+        {
+            "chunk_id": "rr-001:NB:0",
+            "item_seq": "920000001",
+            "item_name": "가상혈압안정정5밀리그램",
+            "section": "NB",
+            "content": "신기능 저하 환자에서는 어지러움이나 저혈압 증상을 면밀히 관찰한다.",
+        },
+        {
+            "chunk_id": "rr-001:UD:0",
+            "item_seq": "920000001",
+            "item_name": "가상혈압안정정5밀리그램",
+            "section": "UD",
+            "content": "성인은 1일 1회 1정(5mg)을 식사와 관계없이 일정한 시간에 경구 투여한다.",
+        },
+    ]
+    corpus_path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8")
+    assert await load_corpus_into_session(db_session, corpus_path=corpus_path) == (1, 2)
+
+    class _ConstantEmbeddings:
+        async def create(self, *, input: list[str], model: str, dimensions: int, encoding_format: str) -> Any:
+            del model, dimensions, encoding_format
+            vecs = [_unit_vector(1536, 7) for _ in input]
+            return SimpleNamespace(
+                data=[SimpleNamespace(embedding=v) for v in vecs],
+                usage=SimpleNamespace(prompt_tokens=10),
+            )
+
+    fake_openai = cast(AsyncOpenAI, SimpleNamespace(embeddings=_ConstantEmbeddings()))
+    await embed_missing_chunks_in_session(db_session, openai_client=fake_openai, reembed=True)
+
+    async def _query_embedder(question: str) -> tuple[float, ...]:
+        del question
+        return tuple(_unit_vector(1536, 7))
+
+    class _FakeLlmResponses:
+        async def create(self, **kwargs: Any) -> Any:
+            payload = json.loads(kwargs["input"][0]["content"])
+            nb_pos = next(item["id"] for item in payload["candidates"] if "신기능 저하" in item["text"])
+            return SimpleNamespace(
+                output_text=json.dumps({"ranked_indices": [nb_pos]}),
+                usage=SimpleNamespace(input_tokens=80, output_tokens=10, total_tokens=90),
+            )
+
+    llm_reranker = OpenAILlmReranker(cast(AsyncOpenAI, SimpleNamespace(responses=_FakeLlmResponses())))
+    llm_retriever = AppDbChatEvidenceRetriever(
+        session_factory=_shared_session_factory(db_session),
+        query_embedder=_query_embedder,
+        top_k=1,
+        reranker=llm_reranker,
+        rerank_pool_size=10,
+    )
+    llm_results = await llm_retriever.retrieve("가상혈압안정정 부작용 주의사항 알려줘")
+    assert len(llm_results) == 1
+    assert "NB" in llm_results[0].locator
+    assert llm_reranker.last_usage is not None and llm_reranker.last_usage.fallback_used is False

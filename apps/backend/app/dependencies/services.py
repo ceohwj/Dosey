@@ -8,6 +8,7 @@ from openai import AsyncOpenAI
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import config
+from app.core.chat_citation_reranker import OpenAILlmReranker
 from app.core.chat_citation_retrieval import AppDbChatEvidenceRetriever
 from app.core.closed_demo_retrieval import (
     ClosedDemoRetrievalDatabaseConfig,
@@ -796,12 +797,24 @@ def build_configured_chat_citation_retriever(client: AsyncOpenAI) -> AppDbChatEv
     """Build the opt-in local app-DB Chat evidence retriever."""
     raw_cache_path = config.CHAT_CITATION_RAG_EMBEDDING_CACHE_PATH.strip()
     cache_path = Path(raw_cache_path) if raw_cache_path else None
+    reranker = (
+        OpenAILlmReranker(
+            client,
+            model=config.CHAT_CITATION_RAG_RERANK_MODEL,
+            max_candidates=config.CHAT_CITATION_RAG_RERANK_POOL_SIZE,
+            timeout_seconds=config.CHAT_CITATION_RAG_RERANK_TIMEOUT_SECONDS,
+        )
+        if config.CHAT_CITATION_RAG_RERANK_ENABLED
+        else None
+    )
     return AppDbChatEvidenceRetriever(
         session_factory=AsyncSessionFactory,
         openai_client=client,
         embedding_cache_path=cache_path,
         top_k=config.CHAT_CITATION_RAG_TOP_K,
         min_dense_score=config.CHAT_CITATION_RAG_MIN_DENSE_SCORE,
+        reranker=reranker,
+        rerank_pool_size=config.CHAT_CITATION_RAG_RERANK_POOL_SIZE,
     )
 
 

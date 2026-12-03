@@ -13,6 +13,7 @@
 |---|---|---|---|---|
 | 1차 (PR #19, `68d40a8`) | 실시간 `gpt-4o` 인용 응답 100% 파싱 실패 | 프롬프트 지시만으로는 모델이 마크다운(```` ```json ````) 펜스를 출력함 | 인용 모드(`citation_mode`)에 OpenAI 엄격한 JSON 스키마(`json_schema`, `strict: True`) 적용 | 실시간 JSON 파싱 오류 제거, End-to-End 10건 응답 성공 `10/10` 달성 |
 | 2차 (개선안 C) | 다른 약 주의사항 혼입 및 미등록 약물 오검색(`16/60`건 실패) | 본문에 제품명 대신 `"이 약"`만 적혀 있고, `BM25`(어휘 일치 점수) + `pgvector`(PostgreSQL 벡터 유사도)가 전역 top-20을 그대로 씀 | 임베딩·토큰화에 `[제품명 \| 섹션명]` 문맥 접두어를 추가하고, 약물명 별칭 일치 시 해당 약물 청크를 우선 검색하며 미등록 약물명은 즉시 차단 | Hold-out 검색 `Recall@5` `0.7917` → `0.8333`, 주의사항(`NB`) 적중 `14/22` → `17/22`, 음성 기각 `6/12` → `10/12` |
+| 3차 (PR #21, `gpt-4o-mini` Reranker) | 같은 약물 문서 안에서 정답 문단이 `6`위 밖으로 밀림(`8/48`건) | 1단계 `BM25` + `pgvector` 결합 점수가 약물 내 세부 질문 의도(식사 무관 복용, 자몽주스·음주 등)를 충분히 구분하지 못함 | 규칙 기반 재정렬기(안 A) 비교 검증 후 역효과 확인·제거, `OpenAILlmReranker`(`gpt-4o-mini`, 상위 `15`개 재정렬) 도입 | Hold-out 검색 `Recall@5` `0.8333` → **`0.9375`** (`ADR 0004` 목표 `>= 0.90` 달성), `Top-1` `0.5625` → **`0.8333`** |
 
 ---
 
@@ -93,3 +94,27 @@ flowchart LR
    - `LIMITS`: 로컬 88개 수집 품목(`2,497`개 청크) 기준 실측이며, 전체 식약처 허가 품목 전체나 운영 DB 성능을 대신하지 않습니다.
    - `RECHECK_WHEN`: 한국어 Reranker 도입, `코퍼스 재수집`으로 Hold-out 미등록 라벨 재분류, 또는 `AppDbChatEvidenceRetriever` 가중치·임계값 변경 시 재측정합니다.
    - `DEDUP_REF`: 관련 기준은 [ADR 0004](../adr/0004-chat-rag-measured-slice-selection.md)와 [코퍼스 구축 기록](../archive/testing/chat-rag-mfds-eval-corpus-20261126.md)을 참조하며, 동일 원인의 사본 문서를 만들지 않습니다.
+
+---
+
+## 3차 개선: 2단계 재정렬기(`Reranker`) 비교·도입 (2026-12-03)
+
+2차 개선 후 남은 양성 누락 `8`건은 모두 올바른 약물 문서 안의 `15~60`개 청크 중 정답 문단이 `6`위 아래로 밀린 문제였다. 이를 해결하기 위해 1단계 상위 `15`개 후보만 다시 정렬하는 두 가지 안을 동일한 미학습 평가셋(`Hold-out`, `60`건)에서 1회 비교 검증했다.
+
+```mermaid
+flowchart LR
+    C15["1단계 RRF 상위 15개 후보"] --> LLM["OpenAILlmReranker (gpt-4o-mini)"]
+    LLM -->|"JSON 응답 성공"| TOP5["상위 5개 근거 반환"]
+    LLM -->|"타임아웃(8s) 또는 오류"| FB["1단계 순서 그대로 안전 폴백"]
+```
+
+| 구성 | Recall@5 | `Top-1` | `MRR@5` | `nDCG@5` | `EE` / `UD` / `NB` 적중 | 음성 기권 | P50 / P95 (`ms`) | 채택 여부 |
+|---|---:|---:|---:|---:|---|---:|---:|---|
+| 2차 기준선 (`reranker=None`) | `0.8333` | `27/48` (`0.5625`) | `0.6569` | `0.6966` | `12/12` · `11/14` · `17/22` | `10/12` | `580.3` / `1074.1` | - |
+| 안 A (`KoreanRuleReranker`) | `0.7917` | `28/48` (`0.5833`) | `0.6649` | `0.6970` | `10/12` · `12/14` · `16/22` | `10/12` | `352.0` / `433.0` | **기각·제거** (`EE`/`NB` `3`건 하락) |
+| **안 C (`gpt-4o-mini`)** | **`0.9375`** | **`40/48` (`0.8333`)** | **`0.8854`** | **`0.8991`** | **`12/12` · `14/14` · `19/22`** | `10/12` | `2465.8` / `3613.2` | **채택** ([services.py](../../apps/backend/app/dependencies/services.py) DI 연결) |
+
+1. **안 A 기각 사유**: 실패 `8`건 중 `1`건만 복구하고, 질문 속 `"소아"` 같은 단어를 다른 섹션(`NB`) 의도로 오인해 기존 정답 `3`건(`ho-ret-02`, `ho-ret-11`, `ho-ret-38`)을 오히려 밀어냈다. 코드를 단순하게 유지하기 위해 구현체에서 삭제했다.
+2. **안 C 채택 근거 및 비용·지연 트레이드오프**: 기존 정답 `40`건을 하나도 잃지 않고 실패 `5`건(`ho-ret-15`, `ho-ret-16`, `ho-ret-23`, `ho-ret-28`, `ho-ret-36`)을 `1~2`위로 복구해 [ADR 0004](../adr/0004-chat-rag-measured-slice-selection.md) 목표(`>= 0.90`)를 넘겼다. `50`회 실호출 기준 타임아웃 폴백은 `0`건이었으며, 총 `174,393`토큰(약 `$0.026631`, 건당 약 `$0.000533`)이 들었다. 대신 `P50` 응답 시간이 약 `1.9`초 늘어나므로 `CHAT_CITATION_RAG_RERANK_ENABLED` 설정으로 끌 수 있게 유지했다.
+3. **잔여 양성 미적중 `3`건 (`ho-ret-33`, `ho-ret-40`, `ho-ret-44`)**: 1단계 상위 `15`개 후보(`rerank_pool_size=15`) 안에 포함되지 않아 2단계 재정렬 대상에 들어오지 못한 사례다.
+4. **구현·검증 파일**: [chat_citation_reranker.py](../../apps/backend/app/core/chat_citation_reranker.py), [chat_citation_retrieval.py](../../apps/backend/app/core/chat_citation_retrieval.py), [config.py](../../apps/backend/app/core/config.py), [services.py](../../apps/backend/app/dependencies/services.py), [test_chat_citation_reranker.py](../../apps/backend/app/tests/chat/test_chat_citation_reranker.py), [test_chat_citation_di_runtime.py](../../apps/backend/app/tests/chat/test_chat_citation_di_runtime.py).

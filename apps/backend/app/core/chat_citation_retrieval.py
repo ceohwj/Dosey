@@ -22,6 +22,7 @@ from openai import AsyncOpenAI
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.chat_citation_reranker import ChatEvidenceRerankerProtocol, RerankCandidate
 from app.models.knowledge import (
     KnowledgeChunk,
     KnowledgeDocument,
@@ -181,6 +182,7 @@ class _LoadedChunk:
     embedding: tuple[float, ...] | None
     has_db_embedding: bool = False
     document_title: str = ""
+    section_code: str = ""
     aliases: tuple[str, ...] = ()
 
 
@@ -373,9 +375,13 @@ class AppDbChatEvidenceRetriever:
         top_k: int = 5,
         min_dense_score: float = 0.50,
         query_embedder: QueryEmbedder | None = None,
+        reranker: ChatEvidenceRerankerProtocol | None = None,
+        rerank_pool_size: int = 15,
     ) -> None:
         if top_k <= 0:
             raise ValueError("top_k must be positive")
+        if rerank_pool_size <= 0:
+            raise ValueError("rerank_pool_size must be positive")
         if not 0.0 <= min_dense_score <= 1.0:
             raise ValueError("min_dense_score must be in [0, 1]")
         self._session_factory = session_factory
@@ -385,6 +391,8 @@ class AppDbChatEvidenceRetriever:
         self._top_k = top_k
         self._min_dense_score = min_dense_score
         self._query_embedder = query_embedder
+        self._reranker = reranker
+        self._rerank_pool_size = rerank_pool_size
         self._cached_vectors = load_embedding_cache(
             embedding_cache_path,
             model=embedding_model,
@@ -467,6 +475,7 @@ class AppDbChatEvidenceRetriever:
                     embedding=self._cached_vectors.get(cache_key),
                     has_db_embedding=bool(row.has_db_embedding),
                     document_title=row.title,
+                    section_code=section_code,
                     aliases=extract_drug_aliases(row.title),
                 )
             )
@@ -562,6 +571,7 @@ class AppDbChatEvidenceRetriever:
         bm25_ranks: dict[int, int],
         dense_scores: Sequence[tuple[int, float]],
         matched_set: set[int],
+        limit: int | None = None,
     ) -> list[int]:
         dense_score_by_idx = dict(dense_scores)
         dense_ranks = self._build_scoped_ranks(dense_scores, matched_set=matched_set, top_k=self._top_k)
@@ -587,12 +597,19 @@ class AppDbChatEvidenceRetriever:
                 chunks[item[0]].knowledge_chunk_id.hex,
             )
         )
-        selected = [idx for idx, _ in rrf_scores[: self._top_k]]
+        effective_limit = self._top_k if limit is None else limit
+        selected = [idx for idx, _ in rrf_scores[:effective_limit]]
         if not selected:
             raise ChatCitationRetrievalError("No evidence chunk met retrieval relevance threshold")
         return selected
 
-    def _select_bm25_indices(self, bm25_ranked: Sequence[tuple[int, float]], *, matched_set: set[int]) -> list[int]:
+    def _select_bm25_indices(
+        self,
+        bm25_ranked: Sequence[tuple[int, float]],
+        *,
+        matched_set: set[int],
+        limit: int | None = None,
+    ) -> list[int]:
         positive = [idx for idx, score in bm25_ranked if score > 0.0]
         if matched_set:
             scoped = [idx for idx in positive if idx in matched_set]
@@ -601,7 +618,36 @@ class AppDbChatEvidenceRetriever:
             positive = scoped
         if not positive:
             raise ChatCitationRetrievalError("No lexical evidence match found for chat query")
-        return positive[: self._top_k]
+        effective_limit = self._top_k if limit is None else limit
+        return positive[:effective_limit]
+
+    async def _rerank_candidates(
+        self,
+        *,
+        question: str,
+        chunks: Sequence[_LoadedChunk],
+        candidate_indices: Sequence[int],
+    ) -> list[int]:
+        if self._reranker is None or len(candidate_indices) <= 1:
+            return list(candidate_indices)[: self._top_k]
+        candidates = [
+            RerankCandidate(
+                index=idx,
+                title=chunks[idx].document_title,
+                section_code=chunks[idx].section_code,
+                chunk_text=chunks[idx].chunk_text,
+                stage1_rank=rank,
+                aliases=chunks[idx].aliases,
+            )
+            for rank, idx in enumerate(candidate_indices, start=1)
+        ]
+        reranked = await self._reranker.rerank(question, candidates, top_k=self._top_k)
+        allowed = set(candidate_indices)
+        ordered = [idx for idx in dict.fromkeys(reranked) if idx in allowed]
+        for idx in candidate_indices:
+            if idx not in ordered:
+                ordered.append(idx)
+        return ordered[: self._top_k]
 
     async def retrieve(self, question: str) -> tuple[AppDbRetrievedEvidence, ...]:
         normalized_question = _normalize_text(question)
@@ -621,9 +667,10 @@ class AppDbChatEvidenceRetriever:
         has_db_vectors = any(chunk.has_db_embedding for chunk in chunks)
         has_cache_vectors = any(chunk.embedding is not None for chunk in chunks)
         query_vec = await self._embed_query(normalized_question) if (has_db_vectors or has_cache_vectors) else None
+        candidate_limit = max(self._top_k, self._rerank_pool_size) if self._reranker is not None else self._top_k
 
         if query_vec is None or not (has_db_vectors or has_cache_vectors):
-            selected_indices = self._select_bm25_indices(bm25_ranked, matched_set=matched_set)
+            candidate_indices = self._select_bm25_indices(bm25_ranked, matched_set=matched_set, limit=candidate_limit)
         else:
             bm25_ranks = self._build_scoped_ranks(
                 bm25_ranked, matched_set=matched_set, top_k=self._top_k, positive_only=True
@@ -644,9 +691,19 @@ class AppDbChatEvidenceRetriever:
                     for idx, chunk in enumerate(chunks)
                 ]
                 dense_scores.sort(key=lambda item: (-item[1], chunks[item[0]].knowledge_chunk_id.hex))
-            selected_indices = self._select_hybrid_indices(
-                chunks=chunks, bm25_ranks=bm25_ranks, dense_scores=dense_scores, matched_set=matched_set
+            candidate_indices = self._select_hybrid_indices(
+                chunks=chunks,
+                bm25_ranks=bm25_ranks,
+                dense_scores=dense_scores,
+                matched_set=matched_set,
+                limit=candidate_limit,
             )
+
+        selected_indices = await self._rerank_candidates(
+            question=normalized_question,
+            chunks=chunks,
+            candidate_indices=candidate_indices,
+        )
 
         return tuple(
             AppDbRetrievedEvidence(
