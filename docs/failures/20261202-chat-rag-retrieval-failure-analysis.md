@@ -2,12 +2,12 @@
 
 - ID: `chat-rag-retrieval-failure-analysis-20261202`
 - CATEGORY: `verified`
-- RELATED_TASK: PR #19 (`68d40a8`) 후속 검색 고도화 (`feat/rag-retrieval-contextual-drug-guard`)
-- SCOPE: 로컬 비공개 식약처(MFDS) 평가 코퍼스(`114`개 활성 문서 · `2,497`개 청크, PostgreSQL `5433`) 기반 `AppDbChatEvidenceRetriever`와 `OpenAIResponsesClient` JSON 출력 경로. 실제 환자 데이터·처방전·운영 공개 승인 범위와 무관함.
+- RELATED_TASK: PR #19 (`68d40a8`) 후속 검색 고도화 — PR #20 (`59d3e95`) 문맥 청킹·약물명 가드 및 PR #21 (`82e1fce`) 2단계 재정렬기
+- SCOPE: 로컬 비공개 식약처(MFDS) 평가 코퍼스(`114`개 활성 문서 · `2,497`개 청크, PostgreSQL `5433`) 기반 `AppDbChatEvidenceRetriever`, `OpenAILlmReranker`, `OpenAIResponsesClient` JSON 출력 경로. 실제 환자 데이터·처방전·운영 공개 승인 범위와 무관함.
 
 ## 결론 및 포트폴리오 요약
 
-**본문에 제품명이 빠진 식약처(MFDS) 청크에 `[제품명 | 섹션명]` 문맥 접두어(Contextual Chunking)를 붙여 재임베딩하고, 질문 속 명시적 약물명을 대조하는 약물명 범위 제한·미등록 약물 차단 가드를 더해 미학습(Hold-out) 검색 `Recall@5`를 `0.7917`에서 `0.8333`(+`4.16%p`)로, 범위 밖 음성 질의 기각률을 `0.5000`에서 `0.8333`(+`33.33%p`)로 올렸습니다.**
+**본문에 제품명이 빠진 식약처(MFDS) 청크에 `[제품명 | 섹션명]` 문맥 접두어(Contextual Chunking)와 약물명 가드를 적용하고(2차, `Recall@5` `0.7917 → 0.8333`), 이어 `gpt-4o-mini` 기반 2단계 재정렬기(`OpenAILlmReranker`, 3차)를 도입해 미학습(Hold-out) 검색 `Recall@5`를 최종 `0.9375`([ADR 0004](../adr/0004-chat-rag-measured-slice-selection.md) 목표 `>= 0.90` 달성), `Top-1`을 `0.8333`까지 끌어올렸습니다.**
 
 | 단계 | 핵심 문제(Problem) | 근본 원인(Root Cause) | 해결(Solution) | 정량 효과(Impact) |
 |---|---|---|---|---|
@@ -25,9 +25,10 @@ flowchart LR
     GUARD -->|"미등록 약물명 감지"| ABSTAIN["Fail-closed 안전 차단"]
     GUARD -->|"등록 약물 일치"| SCOPE["일치 약물 청크 우선 범위 지정"]
     GUARD -->|"약물명 미지정"| GLOBAL["전체 활성 청크 검색"]
-    SCOPE --> SCORE["문맥 BM25 + 문맥 pgvector RRF 결합"]
+    SCOPE --> SCORE["문맥 BM25 + 문맥 pgvector RRF (상위 15개)"]
     GLOBAL --> SCORE
-    SCORE --> GEN["gpt-4o (strict json_schema)"]
+    SCORE --> RERANK["OpenAILlmReranker (gpt-4o-mini, 상위 5개)"]
+    RERANK --> GEN["gpt-4o (strict json_schema)"]
     GEN --> VERIFY["rule_plus_nli 근거 대조"]
     VERIFY --> OUT["검증된 인용 포함 응답"]
 ```

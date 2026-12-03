@@ -1,6 +1,6 @@
 # Dosey 개인 프로젝트 방향
 
-상태: 개인 프로젝트 목적 확정, 다음 고도화 기능 선정(2026-11-25). 이 문서는 미래 제품 범위를 결정하며 현재 기능 완료·배포 승인 기록을 대신하지 않는다.
+상태: 개인 프로젝트 목적 확정, **복약 Chat RAG 실측 고도화 v1 실측 완료(2026-12-03, PR #17~#21)**. 이 문서는 미래 제품 범위를 결정하며 현재 기능 완료·배포 승인 기록을 대신하지 않는다.
 
 ## 목적
 
@@ -12,15 +12,15 @@ Human Owner가 다음 고도화 기능을 선정한다. 각 기능은 사용자 
 
 정확도·검색 품질·생성 품질·지연시간 같은 지표는 해당 기능에 적합한 경우만 선택한다. 실제 비교 결과 없이 성능 향상을 주장하지 않는다. 합성/승인 데이터와 baseline·candidate 버전을 고정하고, 결과와 제한 사항을 함께 설명한다.
 
-## 선정된 고도화 기능
+## 선정된 고도화 기능 (실측 완료)
 
-- **복약 Chat RAG 실측 고도화 v1** (2026-11-25 선정, 4주): 복약 Chat Q&A 한 흐름에서 검색 구성과 Citation 판정기를 같은 평가셋으로 측정하고, 측정 결과로 고른 구성을 Chat 화면의 근거·인용 표시까지 연결한다.
-- 결정: [ADR 0004](docs/adr/0004-chat-rag-measured-slice-selection.md). 정본: [제품 요구사항](docs/designs/guide-chat/chat-rag-measured-slice-requirements.md), [기능 명세](docs/designs/guide-chat/chat-rag-measured-slice-design.md), [구현 계획](docs/designs/guide-chat/chat-rag-measured-slice-plan.md), [중간 실측·비교 결과](docs/designs/guide-chat/chat-rag-measured-slice-results.md).
-- 이 선정은 공유 계약 변경, Source 이용 승인, 공개를 승인하지 않는다.
+- **복약 Chat RAG 실측 고도화 v1** (2026-11-25 선정 → **2026-12-03 PR #17~#21 실측 완료**): 복약 Chat Q&A 한 흐름에서 `pgvector + BM25` 하이브리드 검색, `[제품명 | 섹션명]` 문맥 청킹·약물명 가드, `gpt-4o-mini` 2단계 재정렬기, `rule_plus_nli` Citation 판정기를 같은 평가셋으로 측정해 **Hold-out `Recall@5 = 0.9375`, `Top-1 = 0.8333`, `E2E 10/10`, Critical 오인용 `0건`**을 달성했다.
+- 결정: [ADR 0004](docs/adr/0004-chat-rag-measured-slice-selection.md). 정본: [제품 요구사항](docs/designs/guide-chat/chat-rag-measured-slice-requirements.md), [기능 명세](docs/designs/guide-chat/chat-rag-measured-slice-design.md), [구현 계획](docs/designs/guide-chat/chat-rag-measured-slice-plan.md), [중간 실측·비교 결과](docs/designs/guide-chat/chat-rag-measured-slice-results.md), [검색 실패 분석 및 3차 개선 기록](docs/failures/20261202-chat-rag-retrieval-failure-analysis.md).
+- 이 완료 기록은 공유 계약 변경, Source 이용 승인, 외부 공개를 승인하지 않는다.
 
-## 후속 고도화 백로그 (Chat RAG v1 완료 이후)
+## 다음 착수 대상 (Chat RAG v1 실측 완료 후)
 
-현재 진행 중인 **복약 Chat RAG 실측 고도화 v1**의 성능 실측·검증을 모두 마친 뒤, 아래 두 작업을 순서대로 검토·진행한다. 이 백로그 등록은 공유 계약 변경이나 외부 공개를 미리 승인하지 않는다.
+**복약 Chat RAG 실측 고도화 v1**의 1차 목표(`Recall@5 >= 0.90`, `Critical` 오인용 0건)를 달성했으므로, 아래 두 작업을 순서대로 검토·착수한다. 이 백로그 등록은 공유 계약 변경이나 외부 공개를 미리 승인하지 않는다.
 
 1. **처방전 미등록 로그인 사용자 복약 챗봇 허용**: 회원가입·로그인한 사용자가 처방전을 먼저 등록하지 않아도 일반 의약품·복약 질문을 할 수 있도록 세션 생성, API 계약, 화면 흐름을 확장한다.
 2. **무료 로컬 한국어 OCR 모델 전환 및 3종 비교 실험**: 기존 유료·만료 외부 OCR API(CLOVA)를 대체하기 위해 Apple M2 16GB 로컬 환경에 부담이 적은 Hugging Face 무료 경량 모델 3종(`PP-OCRv5 Korean ONNX / RapidOCR`, `Surya OCR`, `Qwen2.5-VL-3B-Instruct 4bit (MLX)`)을 기존 처방전 평가셋([OCR 평가 디렉터리](tests/fixtures/ocr/evaluation))으로 비교 측정한 뒤 최종 모델을 결정한다.
