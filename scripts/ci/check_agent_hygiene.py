@@ -9,16 +9,22 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 DEFAULT_DOCUMENTS = (
     "AGENTS.md",
+    "README.md",
+    "PRD.md",
     "docs/README.md",
     "docs/ai/workflow.md",
     "docs/ai/task-template.md",
     "docs/ai/knowledge-index.md",
+    "docs/ai-pipeline.md",
+    "docs/adr/0004-chat-rag-measured-slice-selection.md",
+    "docs/failures/20261202-chat-rag-retrieval-failure-analysis.md",
     "docs/failures/README.md",
     "docs/contracts/README.md",
     "docs/adr/README.md",
@@ -27,6 +33,7 @@ DEFAULT_DOCUMENTS = (
     "docs/architecture.md",
     "docs/governance/post-mvp-1-document-authority.md",
 )
+TRACKED_TEMP_PREFIXES = ("docs/superpowers", ".omx", ".superpowers", "outputs")
 SOURCE_ROOTS = ("scripts", "apps/backend/app", "apps/ai_worker", "apps/frontend/src", "packages")
 EXCLUDED = {
     "runtime",
@@ -182,6 +189,19 @@ def _source_candidates(root):
                     yield path.relative_to(root).as_posix()
 
 
+def _tracked_temp_artifacts(root):
+    if not (root / ".git").exists():
+        return []
+    result = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "-z", "--", *TRACKED_TEMP_PREFIXES],
+        capture_output=True,
+        check=False,
+    )
+    if result.returncode != 0 or not result.stdout:
+        return []
+    return sorted(entry.decode("utf-8", errors="replace") for entry in result.stdout.split(b"\x00") if entry)
+
+
 def scan_hygiene(root, documents=None):
     """Return JSON-serializable report; invalid selection raises ValueError/OSError."""
     root = Path(root).absolute()
@@ -208,6 +228,15 @@ def scan_hygiene(root, documents=None):
             "message": "Temporary source filename candidate; review manually, no deletion performed.",
         }
         for path in _source_candidates(root)
+    )
+    findings.extend(
+        {
+            "path": path,
+            "line": 1,
+            "code": "tracked_temporary_artifact",
+            "message": "Temporary agent artifact path must not be tracked in Git.",
+        }
+        for path in _tracked_temp_artifacts(root)
     )
     return {"findings": findings, "checked_paths": checked, "mutation": False}
 
