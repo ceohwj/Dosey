@@ -642,6 +642,8 @@ class AppDbChatEvidenceRetriever:
             for rank, idx in enumerate(candidate_indices, start=1)
         ]
         reranked = await self._reranker.rerank(question, candidates, top_k=self._top_k)
+        if not reranked:
+            raise ChatCitationRetrievalError("Reranker found no relevant evidence for chat query")
         allowed = set(candidate_indices)
         ordered = [idx for idx in dict.fromkeys(reranked) if idx in allowed]
         for idx in candidate_indices:
