@@ -43,6 +43,11 @@ from rag_runtime.chat_claim_citation_validator import (
     NliScorerUnavailableError,
     RulePlusNliClaimValidator,
 )
+from rag_runtime.chat_emergency_guard import (
+    EMERGENCY_GUARD_MODEL_NAME,
+    EMERGENCY_GUARD_PROMPT_VERSION,
+    evaluate_chat_emergency_guard,
+)
 
 
 class _RetrievedEvidenceLike(Protocol):
@@ -99,6 +104,14 @@ class ChatGeneratorEngine(ChatEngine):
                 history=[self._to_generation_history(pair) for pair in chat_input.history],
                 medications=[self._to_generation_medication(medication) for medication in chat_input.medications],
             )
+            emergency_decision = evaluate_chat_emergency_guard(generation_input.question)
+            if emergency_decision.is_emergency and emergency_decision.response_text is not None:
+                return ChatReplyOutput(
+                    content=emergency_decision.response_text,
+                    model_name=EMERGENCY_GUARD_MODEL_NAME,
+                    prompt_version=EMERGENCY_GUARD_PROMPT_VERSION,
+                    citations=[],
+                )
             if self._closed_demo_retriever is not None and self._citation_validator is not None:
                 return await self._reply_with_citation_validation(
                     generator=generator,
