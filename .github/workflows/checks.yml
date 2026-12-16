@@ -538,14 +538,14 @@ jobs:
 
       - name: Download Backend Coverage Data
         if: ${{ needs.classify-test-scope.outputs.full == 'true' }}
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: python-coverage-backend
           path: coverage-data/backend
 
       - name: Download RAG Coverage Data
         if: ${{ needs.classify-test-scope.outputs.full == 'true' }}
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: python-coverage-rag-*
           path: coverage-data/rag
@@ -553,14 +553,14 @@ jobs:
 
       - name: Download Contract Coverage Data
         if: ${{ needs.classify-test-scope.outputs.full == 'true' }}
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: python-coverage-contract
           path: coverage-data/contract
 
       - name: Download AI Worker Coverage Data
         if: ${{ needs.classify-test-scope.outputs.full == 'true' }}
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: python-coverage-worker
           path: coverage-data/worker
