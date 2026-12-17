@@ -699,8 +699,11 @@ def test_contextual_chunk_formatting_and_query_drug_mention_extraction() -> None
 
     assert extract_query_drug_mentions("게보린정 하루 복용량 알려줘") == ("게보린정",)
     assert extract_query_drug_mentions("이지엔6이브연질캡슐 빈속에 먹어도 돼?") == ("이지엔6이브연질캡슐",)
+    assert extract_query_drug_mentions("판콜에이내복액 먹으면 졸음이 많이 와?") == ("판콜에이내복액",)
+    assert extract_query_drug_mentions("가상외용액이나 가상시럽제 발라도 돼?") == ("가상외용액", "가상시럽제")
     assert extract_query_drug_mentions("복용 일정과 용량 조정 방법 알려줘") == ()
     assert extract_query_drug_mentions("불안정형 협심증 증상이 있어") == ()
+    assert extract_query_drug_mentions("혈액 검사랑 위액 역류 증상 알려줘") == ()
 
 
 async def test_app_db_retriever_contextual_scoping_and_unlisted_drug_guard(
@@ -768,6 +771,8 @@ async def test_app_db_retriever_contextual_scoping_and_unlisted_drug_guard(
 
     with pytest.raises(ChatCitationRetrievalError, match="not present"):
         await retriever.retrieve("미등록감기정 복용량 알려줘")
+    with pytest.raises(ChatCitationRetrievalError, match="not present"):
+        await retriever.retrieve("미등록감기내복액 먹으면 졸려?")
 
 
 async def test_app_db_retriever_stage2_reranker_wiring(
