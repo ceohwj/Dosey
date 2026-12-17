@@ -833,3 +833,23 @@ async def test_app_db_retriever_stage2_reranker_wiring(
     assert len(llm_results) == 1
     assert "NB" in llm_results[0].locator
     assert llm_reranker.last_usage is not None and llm_reranker.last_usage.fallback_used is False
+
+    class _AbstainingLlmResponses:
+        async def create(self, **kwargs: Any) -> Any:
+            del kwargs
+            return SimpleNamespace(
+                output_text=json.dumps({"has_relevant_evidence": False, "ranked_indices": []}),
+                usage=SimpleNamespace(input_tokens=70, output_tokens=8, total_tokens=78),
+            )
+
+    abstaining_reranker = OpenAILlmReranker(cast(AsyncOpenAI, SimpleNamespace(responses=_AbstainingLlmResponses())))
+    abstaining_retriever = AppDbChatEvidenceRetriever(
+        session_factory=_shared_session_factory(db_session),
+        query_embedder=_query_embedder,
+        top_k=1,
+        reranker=abstaining_reranker,
+        rerank_pool_size=10,
+    )
+    with pytest.raises(ChatCitationRetrievalError, match="no relevant evidence"):
+        await abstaining_retriever.retrieve("밀크씨슬 영양제 매일 먹어도 돼?")
+    assert abstaining_reranker.last_usage is not None and abstaining_reranker.last_usage.fallback_used is False
