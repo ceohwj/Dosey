@@ -681,3 +681,9 @@ Frontend ScheduleRecommendation/SchedulePage/MedicationSchedulesApi 테스트는
 ## Candidate Search 합성 내부 연결 (2026-10-23)
 
 [합성 연결 검증 기록](archive/testing/candidate-search-synthetic-20261023.md)은 실제 격리 PostgreSQL의 Source·Index·Bundle·HTTP 생성/조회/선택/재시도·철회/동시성/취소와 [합성 DEV 판정 fixture](../evals/candidate/synthetic-search-v1.json)를 다룬다. 운영 Source freshness/threshold·영속 Candidate REQUEST Guard·공개 승인으로 해석하지 않는다. 수치 정책은 fixture에만 있으며 공개 flag와 일반 DI는 계속 차단한다.
+
+## 블라인드 평가셋 1회 소모 및 강등 규칙
+
+1. 미공개 블라인드 평가셋(`blind-eval-v1` 등)은 `SHA-256` 잠금 후 코드·프롬프트 수정 없이 정확히 1회만 측정한다.
+2. 1회 측정 결과를 열람해 결함을 분석하거나 코드·규칙·프롬프트를 수정하는 순간, 해당 평가셋은 더 이상 블라인드셋이 아니라 회귀 검증셋(Validation)으로 강등된다.
+3. 수정 후 재측정 결과는 "회귀 통과(Validation PASS)"로만 기록하며, 최종 일반화 성능은 새로 구축·잠금한 다음 버전의 블라인드 평가셋으로 1회 검증한다.
