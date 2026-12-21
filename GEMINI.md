@@ -27,4 +27,10 @@ Keep file ownership disjoint across concurrent workers, bound auto-repair loops 
 - 평가 기준, 실험 설계, 합성 질의, 정답셋(Gold Dataset), 결과 검증 자료는 코드 안에 숨기지 않고 사용자가 직접 열어 보고 검수할 수 있는 형태(표·CSV·JSONL·Markdown)로 먼저 제시한다.
 - 규칙·프롬프트 조정에 쓴 데이터와 최종 성능 평가 데이터(Hold-out)를 분리해 과적합을 방지한다.
 
+## 임시·중복 문서 재발 방지 규칙
+
+- `outputs/`, `.omx/`, `.omc/`, `.superpowers/`, `docs/superpowers/` 경로의 로컬 작업 산출물을 Git에 추적(`git add -f` 포함)하거나 커밋하지 않는다.
+- 기존 정본 문서(`README.md`, `PRD.md`, `docs/architecture.md`, `docs/ai-pipeline.md`, `docs/adr/`, `docs/failures/`)와 겹치는 별도 요약·복제 문서를 새로 만들지 않고 기존 정본 문서를 직접 갱신한다.
+- 새 설계나 구현 계획을 남길 때는 `docs/designs/_template/` 형식을 따라 `docs/designs/<도메인>/` 아래에 정리한다.
+
 This file is a thin entry point to the shared policies, not a duplicate product specification or an approval authority.

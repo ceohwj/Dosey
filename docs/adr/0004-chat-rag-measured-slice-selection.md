@@ -41,6 +41,15 @@
 - 테스트: 평가 실행마다 dataset·corpus·config hash, model·prompt version, commit, 명령을 기록한다.
 - 이 ADR은 `LICENSE_VERIFIED` 등 Source 이용 승인, 공유 계약 변경, 외부 승인 gate를 대신하지 않는다.
 
+## 실측 완료 기록 (2026-12-03, PR #17~#21)
+
+- **코퍼스 확장**: 로컬 비공개 평가 코퍼스를 `114`개 활성 문서 · `2,497`개 청크(`127.0.0.1:5433`)로 확장하고 `[제품명 | 섹션명]` 문맥 접두어로 재임베딩했다.
+- **최종 파이프라인 및 Hold-out 실측(`60`건 검색 · `60`쌍 인용 판정 · `10`건 E2E)**:
+  - 검색(`AppDbChatEvidenceRetriever` + 약물명 가드 + `OpenAILlmReranker` `gpt-4o-mini`): `Recall@5 = 0.9375` (기준 `>= 0.90` 달성), `Top-1 = 0.8333`, `MRR@5 = 0.8854`, `nDCG@5 = 0.8991`, 음성 기각 `10/12`.
+  - 생성·인용 검증(`gpt-4o` `strict json_schema` + `rule_plus_nli`): `E2E 10/10` 성공, `Critical 오인용 0건`.
+- **유지된 경계**: 이 실측 완료는 로컬 실험·포트폴리오 근거 범위이며, `PUBLIC_TRACK_F_ENABLED=false` 및 [외부 승인 게이트](../release-gates/post-mvp-1-external-approvals.md) 해제를 의미하지 않는다.
+
 ## 관련 Issue와 PR
 
-없음 (2026-11-25 기준 미생성).
+- **관련 PR**: PR #17(`ddee57a`, Chat RAG 실측 고도화 v1) · PR #18(`f072cae`, 로컬 근거 검증 연결) · PR #19(`68d40a8`, `pgvector` 하이브리드 검색 및 JSON 스키마) · PR #20(`59d3e95`, 문맥 청킹 및 약물명 가드) · PR #21(`82e1fce`, `gpt-4o-mini` 2단계 재정렬기).
+- **결과 문서**: [중간 실측·비교 결과](../designs/guide-chat/chat-rag-measured-slice-results.md) · [검색 실패 분석 및 3차 개선 기록](../failures/20261202-chat-rag-retrieval-failure-analysis.md).
