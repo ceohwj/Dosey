@@ -128,6 +128,58 @@ python3 scripts/agent_workflow.py claim --task TASK_ID --root "$PWD" > /dev/null
 
 다음은 helper가 막지 않지만 금지한다: Human Owner 승인과 전후 기록 없는 `max_cycles`·`max_active_seconds` 증가, 새 task ID로 같은 일을 다시 시작하는 것, 인계 중 숫자 사용량을 `null`로 바꾸는 것, `phase=complete`인 task의 재사용.
 
+### 총괄의 다른 도구 CLI 호출
+
+어느 도구가 총괄이든 나머지 두 도구를 CLI로 호출해 구현, 조사, 검토를 맡길 수 있다. 평소에는 이 방식으로 일을 나누고, 총괄 도구를 계속 쓸 수 없을 때만 위 인계 절차를 쓴다.
+
+1. **총괄만 호출한다.** 호출받은 도구는 다른 에이전트 CLI를 실행하지 않는다. 총괄 지정은 Human Owner가 하며 호출로 총괄이 바뀌지 않는다.
+2. **작업 기록과 claim은 총괄만 다룬다.** 호출받은 도구는 claim, checkpoint, release, commit, push를 하지 않고 결과만 반환한다. 총괄은 호출 전에 회차 소비와 `operation_in_flight=true`를 저장하고, 결과를 회수한 뒤 사용량과 함께 갱신한다.
+3. **범위를 정해 맡긴다.** 구현은 `ALLOWED_FILES`를 배정하고 같은 파일의 다른 writer를 멈춘다. 검토와 조사는 읽기 전용으로 호출한다.
+4. **필요한 명령만 그 호출에 허용한다.** `--dangerously-skip-permissions`, `bypassPermissions`, `danger-full-access`처럼 권한이나 sandbox를 우회하는 옵션을 쓰지 않는다. 명령이 거부되면 권한을 넓히지 말고 Human Owner에게 명령과 이유를 알린다.
+5. **보낼 수 있는 자료만 있는 폴더에서 호출한다.** 호출받은 도구는 폴더의 파일을 읽어 외부 서비스로 보낼 수 있다. `.env`, 비밀값, 환자 자료가 있는 폴더에서는 호출하지 않는다.
+6. **종료 코드만 믿지 않는다.** 호출 전후의 `git status --short`와 파일 hash를 비교하고, 권한 거부, 허용 파일 밖의 변경, 테스트 결과를 총괄이 직접 확인한다.
+
+| 총괄 | 호출할 도구 | 명령 | 2026-12-24 확인 상태 |
+| --- | --- | --- | --- |
+| Codex | Claude Code | A | 미확인. 검토용 `claude_review.py`는 기존 지원 |
+| Codex | Antigravity | B | 미확인 |
+| Claude Code | Codex | C | 모델과 추론 수준 적용까지 확인. 사용량 한도로 응답은 미확인 |
+| Claude Code | Antigravity | B | 읽기 전용 응답 확인. 셸 명령은 권한이 없어 자동 거부됨. 구현은 미확인 |
+| Antigravity | Claude Code | A | 미확인. sandbox의 네트워크 제한 때문에 추가 승인이 필요할 수 있음 |
+| Antigravity | Codex | C | 미확인. 위와 같음 |
+
+Codex가 총괄일 때도 sandbox의 네트워크 설정에 따라 승인이 필요할 수 있다. 명령은 작업할 worktree 루트에서 실행한다. `PROMPT`에는 [역할 전달](#역할-전달) 문장, 작업 명세, "다른 에이전트 CLI, claim, commit, push를 실행하지 않는다"를 넣는다. 역할, 모델, 추론 수준은 [모델 배분](model-routing.md)에 맞춰 바꾼다.
+
+A. Claude Code. 첫 명령은 조사나 읽기 전용 확인, 둘째는 구현이다. 외부 연결(MCP)은 끈다. 중요한 변경의 최종 검토는 `claude_review.py`를 쓴다.
+
+```bash
+claude -p "PROMPT" --agent dosey_reviewer --permission-mode plan --tools "Read,Grep,Glob" --strict-mcp-config --mcp-config '{"mcpServers":{}}' --output-format json --no-session-persistence < /dev/null
+```
+
+```bash
+claude -p "PROMPT" --agent dosey_backend --permission-mode acceptEdits --tools "Read,Grep,Glob,Edit,Write,Bash" --allowedTools "Bash(git status *)" "Bash(git diff *)" "Bash(uv run pytest *)" --strict-mcp-config --mcp-config '{"mcpServers":{}}' --output-format json --no-session-persistence < /dev/null
+```
+
+B. Antigravity. 첫 명령은 검토, 둘째는 구현이다. 둘째 명령은 파일 편집만 맡기고 테스트는 총괄이 실행한다. 비대화형 실행은 승인 창을 띄우지 못해 셸 명령이 거부될 수 있다.
+
+```bash
+agy -p "PROMPT" --model gemini-4-neon-high --sandbox --mode=plan --output-format json --print-timeout 20m < /dev/null
+```
+
+```bash
+agy -p "PROMPT" --model gemini-4-neon-medium --sandbox --mode=accept-edits --output-format json --print-timeout 20m < /dev/null
+```
+
+C. Codex. 첫 명령은 검토, 둘째는 구현이다. 고정된 packet 검토는 [교차 도구 최종 검토](#교차-도구-최종-검토)의 명령을 쓴다.
+
+```bash
+codex exec -m gpt-6.3-astra -c model_reasoning_effort=high --sandbox read-only --cd "$PWD" "PROMPT" < /dev/null
+```
+
+```bash
+codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium --sandbox workspace-write --cd "$PWD" "PROMPT" < /dev/null
+```
+
 ### 교차 도구 최종 검토
 
 최종 검토는 해당 변경을 작성하지 않은 도구가 맡는다. 여러 도구가 구현했으면 구간마다 작성하지 않은 도구를 배정한다.
@@ -135,7 +187,7 @@ python3 scripts/agent_workflow.py claim --task TASK_ID --root "$PWD" > /dev/null
 | 구현한 도구 | 검토 방법 |
 | --- | --- |
 | Codex, Antigravity | 아래 Claude Code CLI 검토 |
-| Claude Code | Codex의 읽기 전용 실행. Codex를 쓸 수 없으면 Human Owner가 Antigravity를 `--mode=plan`으로 직접 실행 |
+| Claude Code | Codex의 읽기 전용 실행. Codex를 쓸 수 없으면 총괄이 Antigravity를 `--mode=plan`으로 [호출](#총괄의-다른-도구-cli-호출) |
 
 Claude Code가 구현한 변경은 `claude_review.py --dry-run`으로 packet만 만든다(Claude 호출 없음). 출력 폴더 이름을 `RUN_ID`에 넣어 Codex를 실행한다. 모델과 추론 수준은 `dosey_reviewer`와 같다. 추론 수준을 정하는 전용 옵션이 없어 폐기 예정으로 표시된 `-c`를 쓴다. 이 Codex 명령은 2026-12-24에 옵션이 있는 것만 확인했고 모델 실행은 확인하지 않았다. 아래 절의 전송 범위와 승인 조건은 어느 도구로 보내든 똑같이 적용한다.
 
@@ -256,9 +308,9 @@ python3 scripts/claude_review.py --base HEAD --working-tree \
 
 ## Antigravity 인계
 
-Human Owner가 앱/CLI에서 직접 사용한다. 총괄을 맡길 때는 위 [총괄 교대와 인계](#총괄-교대와-인계)를 따르고, 아래는 총괄이 아닌 구현 작업을 맡길 때의 절차다. 동일 작업 명세와 base revision을 전달하고, 해당 파일의 다른 writer를 멈춘다. 독립 worktree를 사용하거나 단일 checkout을 순차 이용한다. 완료 후 diff·테스트·남은 문제를 총괄에게 전달해 통합 검증한다. 어느 도구도 Antigravity CLI를 자동 실행하거나 소비자 로그인으로 다른 도구를 감싸는 연결을 만들지 않는다.
+총괄이 비대화형으로 호출할 때는 [총괄의 다른 도구 CLI 호출](#총괄의-다른-도구-cli-호출)을, 총괄을 맡길 때는 [총괄 교대와 인계](#총괄-교대와-인계)를 따른다. 아래는 Human Owner가 대화형으로 직접 쓸 때의 절차다. 동일 작업 명세와 base revision을 전달하고, 해당 파일의 다른 writer를 멈춘다. 독립 worktree를 사용하거나 단일 checkout을 순차 이용한다. 완료 후 diff·테스트·남은 문제를 총괄에게 전달해 통합 검증한다. CLI 호출은 설치된 각 도구의 로그인을 그대로 쓰며, 자격증명을 옮기거나 로그인을 감싸는 연결은 만들지 않는다.
 
-2026-10-23에 공식 문서와 로컬 도움말을 확인했다. 독립 터미널 Agent인 `agy`는 파일 편집과 `-p` 비대화형 실행을 지원하므로 간단한 함수 정리·중복 제거·테스트 보완에도 사용할 수 있다. 이 적합성 판단은 편집 기능과 검증 절차에 근거하며 실제 Dosey 리팩토링 성공을 측정한 결과는 아니다. 2026-12-24에 다시 확인한 로컬 `agy`는 **1.6.3**이며 `--sandbox`, `--mode accept-edits/auto/plan`, `--output-format`, `--json-schema`, `--print-timeout`을 제공한다. 로그인·모델 실행·코드 전송은 이번 확인에서 수행하지 않았다.
+2026-10-23에 공식 문서와 로컬 도움말을 확인했다. 독립 터미널 Agent인 `agy`는 파일 편집과 `-p` 비대화형 실행을 지원하므로 간단한 함수 정리·중복 제거·테스트 보완에도 사용할 수 있다. 이 적합성 판단은 편집 기능과 검증 절차에 근거하며 실제 Dosey 리팩토링 성공을 측정한 결과는 아니다. 2026-12-24에 다시 확인한 로컬 `agy`는 **1.6.4**이며 `--sandbox`, `--mode accept-edits/auto/plan`, `--output-format`, `--json-schema`, `--print-timeout`을 제공한다. `plan` 모드의 비대화형 호출로 저장소 문서를 읽고 답하는 것을 확인했다.
 
 조사·검토는 작업할 worktree 루트에서 다음으로 시작한다. 이 명령만으로 코드 변경을 승인하지 않는다.
 
@@ -268,13 +320,13 @@ agy --model gemini-4-neon-high --sandbox --mode=plan
 
 보안·인증·의료 안전·공유 계약·DB migration 검토는 모델을 `gemini-4-carbon-high`로 바꾼다.
 
-총괄이나 구현을 맡길 때는 다음으로 시작한다. 옵션이 있는 것만 확인했으며, sandbox 안에서 `scripts/agent_workflow.py checkpoint`가 동작하는지는 미확인이다.
+총괄이나 구현을 맡길 때는 다음으로 시작한다. 2026-12-24 시험에서 작업 기록 복원은 됐지만 sandbox 안의 `scripts/agent_workflow.py claim`이 `io_error`로 실패했고 원인은 미확인이다. 실패하면 우회하지 말고 멈춘 뒤 해당 명령의 승인을 Human Owner에게 요청한다.
 
 ```bash
 agy --model gemini-4-neon-medium --sandbox --mode=accept-edits
 ```
 
-시작 후 AGENTS.md와 작업 템플릿을 읽게 하고 허용 파일·보존 동작·검증 명령을 지정한다. `plan`은 계획 모드이며 OS 수준 read-only 보장의 대용이 아니다. 1.5.7부터는 `auto`를 쓸 수 있으면 기본 모드가 `auto`이므로 `--mode`를 항상 명시한다. `/teamwork`는 별도 프로젝트 폴더에서 동작하므로 같은 worktree의 인계에 쓰지 않는다. 비대화형 실행을 추후 도입한다면 명시적인 `--print-timeout`을 지정한다. 기본값은 `0s`(무제한)다. headless의 exit 0만으로 작업 성공을 판단하지 않고 결과·권한 거절·테스트를 확인한다. `AGENTS.md`를 공유할 수 있어 중복 GEMINI.md 규칙 파일은 만들지 않는다.
+시작 후 AGENTS.md와 작업 템플릿을 읽게 하고 허용 파일·보존 동작·검증 명령을 지정한다. `plan`은 계획 모드이며 OS 수준 read-only 보장의 대용이 아니다. 1.5.7부터는 `auto`를 쓸 수 있으면 기본 모드가 `auto`이므로 `--mode`를 항상 명시한다. `/teamwork`는 별도 프로젝트 폴더에서 동작하므로 같은 worktree의 인계에 쓰지 않는다. 비대화형 실행에는 명시적인 `--print-timeout`을 지정한다. 기본값은 `0s`(무제한)다. headless의 exit 0만으로 작업 성공을 판단하지 않고 결과·권한 거절·테스트를 확인한다. `AGENTS.md`를 공유할 수 있어 중복 GEMINI.md 규칙 파일은 만들지 않는다.
 
 ## 문서와 기록
 

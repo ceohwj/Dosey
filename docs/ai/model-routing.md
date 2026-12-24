@@ -83,11 +83,11 @@ Antigravity는 이 문서의 기준에 따라 `/teamwork` 워커의 `model` 핀�
 
 Claude Code는 Codex 내부 역할의 model로 등록하지 않았다. Claude Code가 구현하지 않은 변경은 Integrator가 `scripts/claude_review.py`로 선택한 packet에 대한 외부 검토를 요청한다. 명령·자료 범위·로그인·결과·실패 처리는 workflow에 있다. 내부 reviewer는 빠른 검토/외부 검토 불가 시 명시적인 대안이며 외부 검토를 실행한 것처럼 기록하지 않는다.
 
-Antigravity는 Human Owner가 직접 실행하는 도구다. 현재 자동 호출·로그인 wrapper·새 MCP나 framework는 구성하지 않는다. 각 도구에 별도 공통 규칙을 복제하지 않고 CLAUDE.md 등의 진입점과 task 계약으로 연결한다.
+어느 도구가 총괄이든 나머지 두 도구를 CLI로 호출할 수 있다. 규칙과 조합별 명령은 [총괄의 다른 도구 CLI 호출](workflow.md#총괄의-다른-도구-cli-호출)에 있다. 호출할 때도 위 배분표의 모델과 추론 수준을 쓴다. 로그인 wrapper·새 MCP나 framework는 구성하지 않는다. 각 도구에 별도 공통 규칙을 복제하지 않고 CLAUDE.md 등의 진입점과 task 계약으로 연결한다.
 
 ## 증거와 한계
 
-- 2026-12-24에 `agy models`(1.6.3)에서 이 문서의 Gemini 모델 이름이 모두 나오는 것을 확인했다. 하위 에이전트의 모델 이름 지정은 [1.6.2 변경 기록](https://antigravity.google/docs/changelog/)과 설치된 1.6.4의 도구 설명에서 확인했고 실행하지는 않았다. Claude Code 2.1.355에서 `dosey_explore`와 `dosey_backend`를 메인 에이전트와 하위 에이전트로 한 번씩 실행해 각각 Opus 5.6, Sonnet 5.6으로 동작하고 정본 TOML을 읽는 것을 확인했다. 이후 구현 역할을 Opus 5.6으로 바꾸고 `dosey_backend`를 메인 에이전트로 다시 실행해 `claude-opus-5-6`을 확인했다. Codex CLI에서는 `gpt-6.3-astra`/`high`와 `gpt-6.2-sol`/`medium` 설정이 적용되는 것까지 확인했으나 사용량 한도로 응답 생성은 확인하지 못했다. 예비 모델 중 `claude-sonnet-5-6`은 `dosey_backend`에 지정해 실행을 확인했다. `claude-fable-5-2`는 추가 크레딧이 필요하다는 오류로 실행하지 못했고, Helium과 Carbon은 모델 목록에서만 확인했다. 나머지 8개 역할의 실행과 `effort` 적용은 확인하지 않았다. Antigravity 연결 파일은 필드만 공식 문서와 대조했고, `agy agents` 목록에는 나오지 않아 로딩은 미확인이다.
+- 2026-12-24에 `agy models`(1.6.3)에서 이 문서의 Gemini 모델 이름이 모두 나오는 것을 확인했다. 하위 에이전트의 모델 이름 지정은 [1.6.2 변경 기록](https://antigravity.google/docs/changelog/)과 설치된 1.6.4의 도구 설명에서 확인했고 실행하지는 않았다. Claude Code 2.1.355에서 `dosey_explore`와 `dosey_backend`를 메인 에이전트와 하위 에이전트로 한 번씩 실행해 각각 Opus 5.6, Sonnet 5.6으로 동작하고 정본 TOML을 읽는 것을 확인했다. 이후 구현 역할을 Opus 5.6으로 바꾸고 `dosey_backend`를 메인 에이전트로 다시 실행해 `claude-opus-5-6`을 확인했다. Codex CLI에서는 `gpt-6.3-astra`/`high`와 `gpt-6.2-sol`/`medium` 설정이 적용되는 것까지 확인했으나 사용량 한도로 응답 생성은 확인하지 못했다. 예비 모델 중 `claude-sonnet-5-6`은 `dosey_backend`에 지정해 실행을 확인했다. `claude-fable-5-2`는 추가 크레딧이 필요하다는 오류로 실행하지 못했고, Helium과 Carbon은 모델 목록에서만 확인했다. Antigravity는 `gemini-4-neon-high`를 지정한 `plan` 모드의 비대화형 호출로 응답을 확인했다. 나머지 8개 역할의 실행과 `effort` 적용은 확인하지 않았다. Antigravity 연결 파일은 필드만 공식 문서와 대조했고, `agy agents` 목록에는 나오지 않아 로딩은 미확인이다.
 - 이전 문서의 2026-09-24 CLI 0.156.1 환경에서 dosey_explore를 실행해 Luna/low를 관찰한 기록은 과거 증거다. 새 다섯 역할의 현재 실행 검증으로 재사용하지 않는다.
 - 이번 작업에서 설치 CLI는 Codex 0.163.0, Claude Code 2.1.301로 확인했다. 버전 정보는 실제 모델 실행이나 권한 검증을 대신하지 않는다.
 - `codex debug prompt-input`에서 새 다섯 이름이 모두 발견됨을 확인했다(모델 추론 없음). TOML 10개 구문·이름/경로 참조와 main 설정 보존을 확인했다. 이 결과는 각 역할의 실제 모델 실행이나 병렬 구현 품질을 검증한 것이 아니다.

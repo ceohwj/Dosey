@@ -88,8 +88,8 @@ Codex 토큰이 부족해지면 Claude Code나 안티그래비티가 같은 기�
 
 ## 2. 포함 / 제외 범위
 
-- **포함**: 총괄 교대 규칙, 역할 정의 연결, 구현·검토·수리 절차, 정상·비정상 인계, 교차 도구 검토, 첫 적용 범위.
-- **제외 (Non-goals)**: 토큰 부족 감지와 자동 전환, 안티그래비티 자동 실행, 새 orchestrator나 framework, 여러 도구의 동시 총괄, 기존 `.omx` 기록 이관, Codex 모델 배정 변경.
+- **포함**: 총괄 교대 규칙, 역할 정의 연결, 구현·검토·수리 절차, 정상·비정상 인계, 교차 도구 검토, 총괄의 다른 도구 CLI 호출, 첫 적용 범위.
+- **제외 (Non-goals)**: 토큰 부족 감지와 자동 전환, 새 orchestrator나 framework, 여러 도구의 동시 총괄, 기존 `.omx` 기록 이관, Codex 모델 배정 변경.
 
 ### 2.1 첫 적용 대상과 범위 구분
 
@@ -119,7 +119,7 @@ Codex 토큰이 부족해지면 Claude Code나 안티그래비티가 같은 기�
 
 1. `task.json`으로 관리하거나 도구 사이에 넘기는 작업의 총괄은 **Human Owner가 지정했고, 해당 worktree의 claim을 가진 도구** 하나다. 따로 지정하지 않으면 Codex가 지정된 것으로 본다. 둘 중 하나라도 없으면 그 작업을 수정하지 않는다. claim 없이 하던 작은 단독 작업은 지금처럼 허용하되, 다른 도구로 넘기려면 먼저 `task.json`과 claim을 만든다.
 2. 저장소 전체에서 총괄은 한 도구다. claim은 worktree 단위라 이 규칙을 강제하지 못한다. 전환 전에 `git worktree list`로 모든 worktree를 확인하고 각각 `discover`를 실행한다.
-3. 총괄이 아닌 도구는 고정된 변경의 검토만 할 수 있다. 결과는 총괄에게 돌려준다.
+3. 총괄이 아닌 도구는 총괄이 [CLI로 호출](../../ai/workflow.md#총괄의-다른-도구-cli-호출)해 맡긴 구현, 조사, 검토만 한다. 다른 도구를 다시 호출하지 않고 결과를 총괄에게 돌려준다. 어느 도구가 총괄이든 같다. 2026-12-24 Owner 지시로 "안티그래비티는 Owner가 직접 실행한다"는 초기 원칙을 대체했다.
 4. 총괄이 바뀌어도 `task_id`, `allowed_files`, `budget`, 계약 결정은 그대로 이어진다. 새 총괄이 권한을 넓히지 않는다.
 5. 도구 이름과 인계 이력은 `task.json`의 선택 필드에 남긴다. 현재 검증기는 추가 필드를 허용하므로 스크립트 변경이 필요 없다. **claim 토큰은 기록하지 않는다.**
 
@@ -170,11 +170,11 @@ name, description, model, model_reasoning_effort, sandbox_mode는 Codex 설정�
 |---|---|---|
 | Codex | 기존 `dosey_*` 역할을 그대로 호출 | 없음 |
 | Claude Code | 일반 하위 에이전트에 위 문장을 전달하거나 총괄이 직접 수행 | `.claude/agents/`의 역할 10개. 정본을 읽으라는 지침과 `model`, `effort`, `tools`만 둔다 |
-| 안티그래비티 | Owner가 시작한 세션에서 위 문장을 전달하거나 총괄이 직접 수행 | `.agents/agents/`의 역할 10개. 같은 방식으로 `model` 티어를 둔다 |
+| 안티그래비티 | 총괄이 호출한 실행이나 Owner가 시작한 세션에서 위 문장을 전달하거나 총괄이 직접 수행 | `.agents/agents/`의 역할 10개. 같은 방식으로 `model` 티어를 둔다 |
 
 역할별 모델과 추론 수준은 [model-routing](../../ai/model-routing.md)에 정리한다. Claude Code는 Codex의 `gpt-6.2-sol`을 `claude-opus-5-6`에 대응시키고 추론 수준은 같은 값을 쓴다. 안티그래비티는 Neon을 기본으로, Carbon을 고위험 검토에, Helium을 Neon의 일시 장애 때 쓰는 예비 모델로 배정하고 하위 에이전트를 부를 때 모델 이름을 명시한다.
 
-안티그래비티가 총괄을 맡을 때는 Owner가 같은 worktree 루트에서 아래 명령으로 시작한다. 옵션이 있는 것만 확인했고 실행은 미확인이다. `--sandbox` 안에서 `agy`가 `scripts/agent_workflow.py checkpoint`를 실행할 수 있는지는 5.2절의 실제 인계 시험에서 확인한다.
+안티그래비티가 총괄을 맡을 때는 Owner가 같은 worktree 루트에서 아래 명령으로 시작한다. 2026-12-24 실제 인계 시험에서 기록 복원과 상태 보고는 통과했지만, `--sandbox` 안의 `claim`이 `io_error`로 실패했다. 원인은 미확인이다. 실패하면 우회하지 말고 멈춘 뒤 해당 명령의 승인을 Human Owner에게 요청한다.
 
 ```bash
 agy --model gemini-4-neon-medium --sandbox --mode=accept-edits
@@ -303,7 +303,7 @@ python3 scripts/agent_workflow.py release --task TASK_ID --claim "$CLAIM" --root
 |---|---|---|---|
 | Codex 또는 안티그래비티 | Claude Code | `scripts/claude_review.py` | 현재 지원 |
 | Claude Code | Codex | 아래 `codex exec` 명령 | 옵션 존재만 확인, 모델 실행은 미확인 |
-| Claude Code, Codex 토큰 없음 | 안티그래비티 | Owner가 직접 실행하고 보고서를 저장 | 옵션 존재만 확인, 모델 실행은 미확인 |
+| Claude Code, Codex 토큰 없음 | 안티그래비티 | 총괄이 `agy -p`로 호출하고 보고서를 저장 | 읽기 전용 응답 확인, packet 검토는 미확인 |
 
 `--dry-run`은 Claude를 호출하지 않고 검토 자료만 만든다. 출력의 `output` 폴더에 있는 `packet.json`을 다른 도구의 검토에도 쓸 수 있다. `BASE_REF`는 `task.json`의 `base_revision`이다.
 
@@ -317,10 +317,10 @@ Codex가 검토할 때의 명령은 다음과 같다. `RUN_ID`는 위 출력 폴
 codex exec -m gpt-6.3-astra -c model_reasoning_effort=high --sandbox read-only --cd "$PWD" -o outputs/claude-reviews/RUN_ID/report-codex.json "outputs/claude-reviews/RUN_ID/packet.json만 검토하고 summary와 findings를 가진 JSON만 출력한다. findings 항목은 severity(BLOCKING|HIGH|MEDIUM|LOW), file, line, message, recommendation을 가진다."
 ```
 
-안티그래비티는 Owner가 아래 명령으로 시작한다. 기본 모드가 `auto`일 수 있으므로 `--mode`를 항상 적는다. `plan`은 OS 수준의 읽기 전용 보장이 아니므로 검토 전후 `git status --short`와 파일 hash를 비교한다.
+안티그래비티는 총괄이 아래 명령으로 호출한다. `PROMPT`에는 위 Codex 명령과 같은 검토 지시를 넣는다. 기본 모드가 `auto`일 수 있으므로 `--mode`를 항상 적는다. `plan`은 OS 수준의 읽기 전용 보장이 아니므로 검토 전후 `git status --short`와 파일 hash를 비교한다.
 
 ```bash
-agy --model gemini-4-neon-high --sandbox --mode=plan
+agy -p "PROMPT" --model gemini-4-neon-high --sandbox --mode=plan --output-format json --print-timeout 20m < /dev/null
 ```
 
 보고서는 `outputs/claude-reviews/RUN_ID/` 안에 둔다. `outputs/`의 다른 위치는 `prepare-repair`가 거부한다. 필요한 항목은 `severity`, `file`, `line`, `message`다. 형식이 틀리면 검토 실패로 처리한다.
