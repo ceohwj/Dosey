@@ -2,7 +2,7 @@
 name: dosey_executor
 description: Scoped Dosey implementation under an assigned file owner.
 tools: Read, Grep, Glob, Bash, Edit, Write
-model: claude-sonnet-5-6
+model: claude-opus-5-6
 effort: medium
 ---
 

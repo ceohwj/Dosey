@@ -2,7 +2,7 @@
 name: dosey_ocr
 description: Bounded OCR recognition, normalization, structuring and synthetic regression work.
 tools: Read, Grep, Glob, Bash, Edit, Write
-model: claude-sonnet-5-6
+model: claude-opus-5-6
 effort: medium
 ---
 

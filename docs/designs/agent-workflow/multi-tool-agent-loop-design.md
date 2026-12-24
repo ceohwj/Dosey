@@ -32,15 +32,15 @@ Codex 토큰이 부족해지면 Claude Code나 안티그래비티가 같은 기�
 
 | 역할 | 책임 | 쓰기 권한(지침) | 역할별 금지 사항 | Codex 전용 설정 |
 |---|---|---|---|---|
-| `dosey_frontend` | 화면, 접근성, API 소비 | 배정 파일 | DTO 필드나 의료 주장을 지어내지 않음 | `gpt-6.1-terra` / `medium` |
-| `dosey_backend` | API, Service/Repository, 소유권, 트랜잭션 | 배정 파일 | Trigger·RLS·DB 업무 로직, migration 재작성 | `gpt-6.1-terra` / `medium` |
-| `dosey_llm` | Guide/Chat 생성, 출력 검증 | 배정 파일 | 승인 없는 유료·실제 Provider 호출 | `gpt-6.1-terra` / `medium` |
-| `dosey_ocr` | 인식, 정규화, 구조화 | 배정 파일 | 동의 없는 OCR 데이터 전송 | `gpt-6.1-terra` / `medium` |
-| `dosey_rag` | Source, 검색, 인용, 평가 | 배정 파일 | 테스트 통과를 위한 dataset·hash·승인 기록 변경 | `gpt-6.1-terra` / `medium` |
-| `dosey_executor` | 일반·혼합 구현 | 배정 파일 | 승인 없는 의존성·프레임워크 변경 | `gpt-6.1-terra` / `medium`, `sandbox_mode = "workspace-write"` |
+| `dosey_frontend` | 화면, 접근성, API 소비 | 배정 파일 | DTO 필드나 의료 주장을 지어내지 않음 | `gpt-6.2-sol` / `medium` |
+| `dosey_backend` | API, Service/Repository, 소유권, 트랜잭션 | 배정 파일 | Trigger·RLS·DB 업무 로직, migration 재작성 | `gpt-6.2-sol` / `medium` |
+| `dosey_llm` | Guide/Chat 생성, 출력 검증 | 배정 파일 | 승인 없는 유료·실제 Provider 호출 | `gpt-6.2-sol` / `medium` |
+| `dosey_ocr` | 인식, 정규화, 구조화 | 배정 파일 | 동의 없는 OCR 데이터 전송 | `gpt-6.2-sol` / `medium` |
+| `dosey_rag` | Source, 검색, 인용, 평가 | 배정 파일 | 테스트 통과를 위한 dataset·hash·승인 기록 변경 | `gpt-6.2-sol` / `medium` |
+| `dosey_executor` | 일반·혼합 구현 | 배정 파일 | 승인 없는 의존성·프레임워크 변경 | `gpt-6.2-sol` / `medium`, `sandbox_mode = "workspace-write"` |
 | `dosey_explore` | 범위가 정해진 조사 | 없음 | 수정, 계약 결정, 승인 주장 | `gpt-6.2-sol` / `low`, `sandbox_mode = "read-only"` |
 | `dosey_writer` | 확정 사실의 문서화 | 배정 문서 | 새 결정 생성, 다툼이 있는 내용을 확정으로 표현 | `gpt-6.2-sol` / `medium`, `sandbox_mode = "workspace-write"` |
-| `dosey_reviewer` | 고정된 변경의 독립 검토 | 없음 | 수정, 승인·병합·공개 주장 | `gpt-6.2-sol` / `high`, `sandbox_mode = "read-only"` |
+| `dosey_reviewer` | 고정된 변경의 독립 검토 | 없음 | 수정, 승인·병합·공개 주장 | `gpt-6.3-astra` / `high`, `sandbox_mode = "read-only"` |
 | `dosey_integration_verifier` | 요청부터 응답까지 계층 추적 | 없음 | 수정, 승인·병합·공개 주장 | `gpt-6.2-sol` / `medium`, `sandbox_mode = "read-only"` |
 
 도메인 5개(frontend·backend·llm·ocr·rag)에는 공유 Git 상태 변경, 외부 검토자 호출, 재위임 금지가 추가로 적혀 있다. 모든 역할 파일의 `name`, `description`, `model`, `model_reasoning_effort`, `sandbox_mode`는 Codex 형식의 필드다. `developer_instructions`의 본문은 대부분 도구와 무관하게 읽을 수 있다.
@@ -172,7 +172,7 @@ name, description, model, model_reasoning_effort, sandbox_mode는 Codex 설정�
 | Claude Code | 일반 하위 에이전트에 위 문장을 전달하거나 총괄이 직접 수행 | `.claude/agents/`의 역할 10개. 정본을 읽으라는 지침과 `model`, `effort`, `tools`만 둔다 |
 | 안티그래비티 | Owner가 시작한 세션에서 위 문장을 전달하거나 총괄이 직접 수행 | `.agents/agents/`의 역할 10개. 같은 방식으로 `model` 티어를 둔다 |
 
-역할별 모델과 추론 수준은 [model-routing](../../ai/model-routing.md)에 정리한다. Claude Code는 Codex의 `gpt-6.2-sol`을 `claude-opus-5-6`, `gpt-6.1-terra`를 `claude-sonnet-5-6`에 대응시키고 추론 수준은 같은 값을 쓴다. 안티그래비티는 Helium, Neon, Carbon을 역할별로 배정하고 하위 에이전트를 부를 때 모델 이름을 명시한다.
+역할별 모델과 추론 수준은 [model-routing](../../ai/model-routing.md)에 정리한다. Claude Code는 Codex의 `gpt-6.2-sol`을 `claude-opus-5-6`에 대응시키고 추론 수준은 같은 값을 쓴다. 안티그래비티는 Neon을 기본으로, Carbon을 고위험 검토에, Helium을 Neon 사용량이 부족할 때 배정하고 하위 에이전트를 부를 때 모델 이름을 명시한다.
 
 안티그래비티가 총괄을 맡을 때는 Owner가 같은 worktree 루트에서 아래 명령으로 시작한다. 옵션이 있는 것만 확인했고 실행은 미확인이다. `--sandbox` 안에서 `agy`가 `scripts/agent_workflow.py checkpoint`를 실행할 수 있는지는 5.2절의 실제 인계 시험에서 확인한다.
 
@@ -314,7 +314,7 @@ python3 scripts/claude_review.py --base BASE_REF --working-tree --file FILE --dr
 Codex가 검토할 때의 명령은 다음과 같다. `RUN_ID`는 위 출력 폴더 이름이다.
 
 ```bash
-codex exec -m gpt-6.2-sol -c model_reasoning_effort=high --sandbox read-only --cd "$PWD" -o outputs/claude-reviews/RUN_ID/report-codex.json "outputs/claude-reviews/RUN_ID/packet.json만 검토하고 summary와 findings를 가진 JSON만 출력한다. findings 항목은 severity(BLOCKING|HIGH|MEDIUM|LOW), file, line, message, recommendation을 가진다."
+codex exec -m gpt-6.3-astra -c model_reasoning_effort=high --sandbox read-only --cd "$PWD" -o outputs/claude-reviews/RUN_ID/report-codex.json "outputs/claude-reviews/RUN_ID/packet.json만 검토하고 summary와 findings를 가진 JSON만 출력한다. findings 항목은 severity(BLOCKING|HIGH|MEDIUM|LOW), file, line, message, recommendation을 가진다."
 ```
 
 안티그래비티는 Owner가 아래 명령으로 시작한다. 기본 모드가 `auto`일 수 있으므로 `--mode`를 항상 적는다. `plan`은 OS 수준의 읽기 전용 보장이 아니므로 검토 전후 `git status --short`와 파일 hash를 비교한다.

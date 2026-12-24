@@ -2,7 +2,7 @@
 name: dosey_llm
 description: Bounded Guide/Chat generation, provider payload, output validation and evaluation work.
 tools: Read, Grep, Glob, Bash, Edit, Write
-model: claude-sonnet-5-6
+model: claude-opus-5-6
 effort: medium
 ---
 

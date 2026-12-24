@@ -3,7 +3,7 @@ name: dosey_writer
 description: Documentation updates from settled Dosey contracts and evidence.
 subagent: true
 mainAgent: false
-model: flash
+model: inherit
 commandExecutionPolicy: sandbox
 ---
 

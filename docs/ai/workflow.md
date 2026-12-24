@@ -140,7 +140,7 @@ python3 scripts/agent_workflow.py claim --task TASK_ID --root "$PWD" > /dev/null
 Claude Code가 구현한 변경은 `claude_review.py --dry-run`으로 packet만 만든다(Claude 호출 없음). 출력 폴더 이름을 `RUN_ID`에 넣어 Codex를 실행한다. 모델과 추론 수준은 `dosey_reviewer`와 같다. 추론 수준을 정하는 전용 옵션이 없어 폐기 예정으로 표시된 `-c`를 쓴다. 이 Codex 명령은 2026-12-24에 옵션이 있는 것만 확인했고 모델 실행은 확인하지 않았다. 아래 절의 전송 범위와 승인 조건은 어느 도구로 보내든 똑같이 적용한다.
 
 ```bash
-codex exec -m gpt-6.2-sol -c model_reasoning_effort=high --sandbox read-only --cd "$PWD" -o outputs/claude-reviews/RUN_ID/report-codex.json "outputs/claude-reviews/RUN_ID/packet.json만 검토하고 summary와 findings를 가진 JSON만 출력한다. findings 항목은 severity(BLOCKING|HIGH|MEDIUM|LOW), file, line, message, recommendation을 가진다."
+codex exec -m gpt-6.3-astra -c model_reasoning_effort=high --sandbox read-only --cd "$PWD" -o outputs/claude-reviews/RUN_ID/report-codex.json "outputs/claude-reviews/RUN_ID/packet.json만 검토하고 summary와 findings를 가진 JSON만 출력한다. findings 항목은 severity(BLOCKING|HIGH|MEDIUM|LOW), file, line, message, recommendation을 가진다."
 ```
 
 - 보고서는 `outputs/claude-reviews/RUN_ID/` 안에 둔다. `prepare-repair`는 `outputs/`의 다른 위치를 거부한다. JSON 형식이 틀리면 검토 실패다. 검토 전후의 `git status --short`와 파일 hash가 다르면 결과를 쓰지 않는다.
@@ -265,7 +265,7 @@ Human Owner가 앱/CLI에서 직접 사용한다. 총괄을 맡길 때는 위 [�
 agy --model gemini-4-neon-high --sandbox --mode=plan
 ```
 
-보안·인증·의료 안전·공유 계약·DB migration 검토는 모델을 `gemini-4-carbon-medium`으로 바꾼다.
+보안·인증·의료 안전·공유 계약·DB migration 검토는 모델을 `gemini-4-carbon-high`로 바꾼다.
 
 총괄이나 구현을 맡길 때는 다음으로 시작한다. 옵션이 있는 것만 확인했으며, sandbox 안에서 `scripts/agent_workflow.py checkpoint`가 동작하는지는 미확인이다.
 

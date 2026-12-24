@@ -1,6 +1,6 @@
 name = "dosey_executor"
 description = "Scoped Dosey implementation under an assigned file owner."
-model = "gpt-6.1-terra"
+model = "gpt-6.2-sol"
 model_reasoning_effort = "medium"
 sandbox_mode = "workspace-write"
 developer_instructions = """
