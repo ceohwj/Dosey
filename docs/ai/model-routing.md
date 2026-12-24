@@ -55,7 +55,7 @@ Antigravity는 이 문서의 기준에 따라 `/teamwork` 워커의 `model` 핀�
 - `Carbon`은 공유 쿼터 소모와 응답 지연이 크므로 상시 고정하지 않고 고난도·고위험 지점에만 선택적으로 투입한다.
 - 이 표는 승인된 모델 라우팅 기준이며, 실행 검증이나 테스트 PASS 증거를 대신하지 않는다.
 
-현재 main의 UI/CLI/profile 선택이나 이미 실행한 에이전트의 모델을 소급 변경하지 않는다. 프로젝트 main 기본값은 이후 해당 설정을 로드하는 실행에 적용된다. 갱신 뒤 현재 App의 Dosey 역할 도구 정의에서도 구현 Terra/검수 Sol 6.1 배분이 노출된 것을 확인했으며, 남은 검수는 새 호출로 수행한다. 도구 정의·TOML 로딩과 실제 provider 모델 실행 기록은 구분하며 이 표 자체는 실행 증거가 아니다.
+현재 main의 UI/CLI/profile 선택이나 이미 실행한 에이전트의 모델을 소급 변경하지 않는다. 프로젝트 main 기본값은 이후 해당 설정을 로드하는 실행에 적용된다. 2026-11-18에 이전 배정을 기록할 때는 App의 Dosey 역할 도구 정의에서 구현 Terra/검수 Sol 6.1 배분이 노출된 것을 확인했다. 2026-12-24에 바꾼 배정이 App에 노출되는지는 확인하지 않았다. 도구 정의·TOML 로딩과 실제 provider 모델 실행 기록은 구분하며 이 표 자체는 실행 증거가 아니다.
 
 ## 예비 모델
 
@@ -89,7 +89,7 @@ Claude Code는 Codex 내부 역할의 model로 등록하지 않았다. Claude Co
 
 - 2026-12-24에 `agy models`(1.6.3)에서 이 문서의 Gemini 모델 이름이 모두 나오는 것을 확인했다. 하위 에이전트의 모델 이름 지정은 [1.6.2 변경 기록](https://antigravity.google/docs/changelog/)과 설치된 1.6.4의 도구 설명에서 확인했고 실행하지는 않았다. Claude Code 2.1.355에서 `dosey_explore`와 `dosey_backend`를 메인 에이전트와 하위 에이전트로 한 번씩 실행해 각각 Opus 5.6, Sonnet 5.6으로 동작하고 정본 TOML을 읽는 것을 확인했다. 이후 구현 역할을 Opus 5.6으로 바꾸고 `dosey_backend`를 메인 에이전트로 다시 실행해 `claude-opus-5-6`을 확인했다. Codex CLI에서는 `gpt-6.3-astra`/`high`와 `gpt-6.2-sol`/`medium` 설정이 적용되는 것까지 확인했으나 사용량 한도로 응답 생성은 확인하지 못했다. 예비 모델 중 `claude-sonnet-5-6`은 `dosey_backend`에 지정해 실행을 확인했다. `claude-fable-5-2`는 추가 크레딧이 필요하다는 오류로 실행하지 못했고, Helium과 Carbon은 모델 목록에서만 확인했다. Antigravity는 `gemini-4-neon-high`를 지정한 `plan` 모드의 비대화형 호출로 응답을 확인했다. 나머지 8개 역할의 실행과 `effort` 적용은 확인하지 않았다. Antigravity 연결 파일은 필드만 공식 문서와 대조했고, `agy agents` 목록에는 나오지 않아 로딩은 미확인이다.
 - 이전 문서의 2026-09-24 CLI 0.156.1 환경에서 dosey_explore를 실행해 Luna/low를 관찰한 기록은 과거 증거다. 새 다섯 역할의 현재 실행 검증으로 재사용하지 않는다.
-- 이번 작업에서 설치 CLI는 Codex 0.163.0, Claude Code 2.1.301로 확인했다. 버전 정보는 실제 모델 실행이나 권한 검증을 대신하지 않는다.
+- 2026-11-18 기록에서 설치 CLI는 Codex 0.163.0, Claude Code 2.1.301이었다. 버전 정보는 실제 모델 실행이나 권한 검증을 대신하지 않는다.
 - `codex debug prompt-input`에서 새 다섯 이름이 모두 발견됨을 확인했다(모델 추론 없음). TOML 10개 구문·이름/경로 참조와 main 설정 보존을 확인했다. 이 결과는 각 역할의 실제 모델 실행이나 병렬 구현 품질을 검증한 것이 아니다.
 - Claude 로그인은 sandbox 밖의 기존 인증에서 유효했고, 합성 덧셈 회귀 packet의 실제 CLI 검토가 구조화된 지적을 반환했다. 이어 Human Owner가 명시 승인한 선택 파일 packet 검토도 보고서를 반환했다. 지적 처리·최종 회귀 결과는 해당 task의 보고와 `outputs/claude-reviews/` metadata에 구분해서 기록한다. 실제 CLI 성공도 테스트 실행·공개 승인 증거가 아니다.
 - 이미 열린 App 대화는 기존 역할 목록을 유지할 수 있다. 새 작업/세션에서 다섯 이름이 도구에 노출되는지 확인해야 한다. 설정 로딩이 실패하면 일반 executor로 task를 처리하면서 정확한 gap을 보고한다.

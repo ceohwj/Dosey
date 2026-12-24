@@ -78,7 +78,7 @@ NEXT_DEPENDENCIES:
 | `phase`, `revision` | phase는 `planned/running/review/complete/blocked`; revision은 bool이 아닌 0 이상 정수. 최초 expected revision 0 → 저장 revision 1 |
 | `completed`, `known_gaps`, `next_action` | 수행 결과, KNOWN_GAPS, 다음 행동. checkpoint에만 저장하지 않음 |
 | `knowledge_refs` | 안전한 repository Markdown 경로 배열. Issue URL은 별도 evidence로 참고할 수 있으나 CLI 원격 fetch는 없음 |
-| `budget`, `operation_in_flight` | 상한·누적 cycles/active seconds와 미완료 실행 표시. 예시 기본 3/1200은 작업별 명시 변경 가능 |
+| `budget`, `operation_in_flight` | 상한·누적 cycles/active seconds와 미완료 실행 표시. cycle은 구현·수리 dispatch만 센다. 예시 기본 3/1200은 작업별 명시 변경 가능 |
 
 예시의 모든 필드는 필수다. 목록은 문자열 배열, goal/base revision/next action은 문자열, in-flight는 bool이다. counter는 bool/음수를 허용하지 않고 사용량이 불명확하면 `cycles_used` 또는 `active_seconds`를 `null`로 남긴다. UNKNOWN을 0으로 치환하지 않는다. 상한을 명시하고 사용량을 조용히 감소시키지 않는다. 추가 evidence 필드는 bounded·비민감 값만 허용한다. OWNER_AGENT·EXISTING_CHANGES·CONTRACT_REQUEST·REVIEW_SCOPE·CHECKS·NOT_RUN·REVIEW 등 기존 상세 정보는 task evidence로 연결하며 별도 전역 진행 ledger를 만들지 않는다.
 

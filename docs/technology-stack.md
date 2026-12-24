@@ -38,7 +38,7 @@
 | 제한된 Guide·Chat RAG | 별도 CLOSED_DEMO 조립과 설정 | [lifespan](../backend/app/main.py)에 조건부 초기화 경로가 있다. 기본 비활성화이며 환경·허용 대상·기간·공개 flag 조건과 승인 기록을 따른다. [Guide 경계 결정](governance/decisions/2026-09-21-guide-closed-demo-rag-provider-boundary.md)의 승인 대기 상태도 유지한다 |
 | 일반 공개 RAG·Citation·Safety | 상태별 계약과 후속 통합 대상 | 구현 조각·제한 경로를 일반 사용자용 전체 RAG 완료나 Release PASS로 합산하지 않는다. [계약 인덱스](contracts/README.md)와 [외부 게이트](release-gates/post-mvp-1-external-approvals.md)를 확인한다 |
 
-서비스의 `gpt-4o`·OCR의 `gpt-4o-mini`와 개발 Agent의 Codex 모델 설정은 서로 다른 사용처다. Agent 역할·모델 목록은 [model-routing](ai/model-routing.md), Claude Code 검토·Antigravity 수동 작업은 [workflow](ai/workflow.md)를 따른다.
+서비스의 `gpt-4o`·OCR의 `gpt-4o-mini`와 개발 Agent의 Codex 모델 설정은 서로 다른 사용처다. Agent 역할·모델 목록은 [model-routing](ai/model-routing.md), 도구 간 CLI 호출과 교차 도구 검토는 [workflow](ai/workflow.md)를 따른다.
 
 ## 설치·계획과 실제 사용의 구분
 

@@ -28,19 +28,19 @@ Codex 토큰이 부족해지면 Claude Code나 안티그래비티가 같은 기�
 
 ### 1.1 역할 10개의 현재 정의
 
-정의 파일은 `.codex/agents/dosey_<역할>.toml`이다. 공통 금지는 배정 범위 밖 수정과, 승인 없는 계약·DB·안전 결정이다.
+정의 파일은 `.codex/agents/dosey_<역할>.toml`이다. 공통 금지는 배정 범위 밖 수정과, 승인 없는 계약·DB·안전 결정이다. 표의 모델은 기준 revision의 값이며, 바뀐 배정은 [model-routing](../../ai/model-routing.md)에 있다.
 
 | 역할 | 책임 | 쓰기 권한(지침) | 역할별 금지 사항 | Codex 전용 설정 |
 |---|---|---|---|---|
-| `dosey_frontend` | 화면, 접근성, API 소비 | 배정 파일 | DTO 필드나 의료 주장을 지어내지 않음 | `gpt-6.2-sol` / `medium` |
-| `dosey_backend` | API, Service/Repository, 소유권, 트랜잭션 | 배정 파일 | Trigger·RLS·DB 업무 로직, migration 재작성 | `gpt-6.2-sol` / `medium` |
-| `dosey_llm` | Guide/Chat 생성, 출력 검증 | 배정 파일 | 승인 없는 유료·실제 Provider 호출 | `gpt-6.2-sol` / `medium` |
-| `dosey_ocr` | 인식, 정규화, 구조화 | 배정 파일 | 동의 없는 OCR 데이터 전송 | `gpt-6.2-sol` / `medium` |
-| `dosey_rag` | Source, 검색, 인용, 평가 | 배정 파일 | 테스트 통과를 위한 dataset·hash·승인 기록 변경 | `gpt-6.2-sol` / `medium` |
-| `dosey_executor` | 일반·혼합 구현 | 배정 파일 | 승인 없는 의존성·프레임워크 변경 | `gpt-6.2-sol` / `medium`, `sandbox_mode = "workspace-write"` |
+| `dosey_frontend` | 화면, 접근성, API 소비 | 배정 파일 | DTO 필드나 의료 주장을 지어내지 않음 | `gpt-6.1-terra` / `medium` |
+| `dosey_backend` | API, Service/Repository, 소유권, 트랜잭션 | 배정 파일 | Trigger·RLS·DB 업무 로직, migration 재작성 | `gpt-6.1-terra` / `medium` |
+| `dosey_llm` | Guide/Chat 생성, 출력 검증 | 배정 파일 | 승인 없는 유료·실제 Provider 호출 | `gpt-6.1-terra` / `medium` |
+| `dosey_ocr` | 인식, 정규화, 구조화 | 배정 파일 | 동의 없는 OCR 데이터 전송 | `gpt-6.1-terra` / `medium` |
+| `dosey_rag` | Source, 검색, 인용, 평가 | 배정 파일 | 테스트 통과를 위한 dataset·hash·승인 기록 변경 | `gpt-6.1-terra` / `medium` |
+| `dosey_executor` | 일반·혼합 구현 | 배정 파일 | 승인 없는 의존성·프레임워크 변경 | `gpt-6.1-terra` / `medium`, `sandbox_mode = "workspace-write"` |
 | `dosey_explore` | 범위가 정해진 조사 | 없음 | 수정, 계약 결정, 승인 주장 | `gpt-6.2-sol` / `low`, `sandbox_mode = "read-only"` |
 | `dosey_writer` | 확정 사실의 문서화 | 배정 문서 | 새 결정 생성, 다툼이 있는 내용을 확정으로 표현 | `gpt-6.2-sol` / `medium`, `sandbox_mode = "workspace-write"` |
-| `dosey_reviewer` | 고정된 변경의 독립 검토 | 없음 | 수정, 승인·병합·공개 주장 | `gpt-6.3-astra` / `high`, `sandbox_mode = "read-only"` |
+| `dosey_reviewer` | 고정된 변경의 독립 검토 | 없음 | 수정, 승인·병합·공개 주장 | `gpt-6.2-sol` / `high`, `sandbox_mode = "read-only"` |
 | `dosey_integration_verifier` | 요청부터 응답까지 계층 추적 | 없음 | 수정, 승인·병합·공개 주장 | `gpt-6.2-sol` / `medium`, `sandbox_mode = "read-only"` |
 
 도메인 5개(frontend·backend·llm·ocr·rag)에는 공유 Git 상태 변경, 외부 검토자 호출, 재위임 금지가 추가로 적혀 있다. 모든 역할 파일의 `name`, `description`, `model`, `model_reasoning_effort`, `sandbox_mode`는 Codex 형식의 필드다. `developer_instructions`의 본문은 대부분 도구와 무관하게 읽을 수 있다.
@@ -89,7 +89,7 @@ Codex 토큰이 부족해지면 Claude Code나 안티그래비티가 같은 기�
 ## 2. 포함 / 제외 범위
 
 - **포함**: 총괄 교대 규칙, 역할 정의 연결, 구현·검토·수리 절차, 정상·비정상 인계, 교차 도구 검토, 총괄의 다른 도구 CLI 호출, 첫 적용 범위.
-- **제외 (Non-goals)**: 토큰 부족 감지와 자동 전환, 새 orchestrator나 framework, 여러 도구의 동시 총괄, 기존 `.omx` 기록 이관, Codex 모델 배정 변경.
+- **제외 (Non-goals)**: 토큰 부족 감지와 자동 전환, 새 orchestrator나 framework, 여러 도구의 동시 총괄, 기존 `.omx` 기록 이관. Codex 모델 배정 변경도 처음에는 제외했으나, 2026-12-24 Owner 지시로 구현 역할 6개와 검토 역할의 모델을 바꾸도록 범위에 추가했다.
 
 ### 2.1 첫 적용 대상과 범위 구분
 
@@ -203,8 +203,8 @@ flowchart TD
 | 2. 구현 | 위임 직전에 `cycles_used`를 1 늘리고 `operation_in_flight=true`로 저장한다 | 지원 |
 | 3. 테스트 | `required_tests`를 실행하고 명령과 종료 코드를 남긴다. 실행하지 않았으면 "미실행"으로 적는다 | 절차 |
 | 4. 수정 중지 | 모든 구현자를 멈추고 `operation_in_flight=false`, `phase=review`로 저장한 뒤 검토 대상을 고정한다 | 일부 지원 |
-| 5. 독립 검토 | 3.7절에 따라 다른 도구가 검토한다 | 일부 지원 |
-| 6. 수리 | `prepare-repair` 결과가 `repair_required`이면 원래 구현 역할에 돌려준다. 실패 테스트, 최소 수정, 통과 순으로 진행한다 | 지원 |
+| 5. 독립 검토 | 3.7절에 따라 다른 도구가 검토한다. 회차는 늘리지 않고, 호출하는 동안의 `operation_in_flight=true`와 시간만 기록한다 | 일부 지원 |
+| 6. 수리 | `prepare-repair` 결과가 `repair_required`이면 `cycles_used`를 1 늘리고 원래 구현 역할에 돌려준다. 실패 테스트, 최소 수정, 통과 순으로 진행한다 | 지원 |
 | 7. 재검토 | `re_review_ranges`의 구간만 다시 검토한다. 출력 명령은 준비용이므로 실제 검토 때는 `--dry-run`을 뺀다 | 지원 |
 
 검토 대상은 HEAD, `git status --short`, 변경 파일의 hash로 고정한다. 상한 도달, in-flight, `null` 상태에서는 `verification`이 항상 `UNKNOWN`이 되므로 이 값만으로 고정 여부를 판단하지 않는다.
@@ -213,7 +213,7 @@ flowchart TD
 |---|---|
 | 필수 테스트 통과, `BLOCKING`/`HIGH` 없음, 교차 검토 완료 | `phase=complete`. 병합은 Owner가 결정 |
 | 허용 파일 밖 지적(`scope_escalation_required`), 계약 변경 필요 | `phase=blocked`, Owner 결정 요청 |
-| 회차나 시간 상한 도달 | 새 수리를 시작하지 않는다. 마지막 검토가 깨끗하면 총괄이 보고서를 직접 확인해 완료로 저장할 수 있다. 수리가 더 필요하면 Owner 결정을 받는다 |
+| 회차나 시간 상한 도달 | 새 수리를 시작하지 않는다. 회차 상한만 도달했으면 남은 검토는 시간 상한 안에서 할 수 있다. 마지막 검토가 깨끗하면 총괄이 보고서를 직접 확인해 완료로 저장할 수 있다. 수리가 더 필요하면 Owner 결정을 받는다 |
 | 같은 원인으로 두 번 실패 | 수리를 멈추고 증거와 시도한 방법을 정리해 보고 |
 
 ### 3.4 정상 인계: 토큰이 남아 있을 때
@@ -239,9 +239,10 @@ CLAIM=$(python3 -c 'import json; print(json.load(open(".omx/plans/dosey-agent-ta
 python3 scripts/agent_workflow.py checkpoint --task TASK_ID --claim "$CLAIM" --expected-revision REVISION --record /private/tmp/dosey-handoff/record.json --root "$PWD"
 ```
 
-checkpoint가 성공했고 사용량이 숫자이며 상한 미만일 때만 반납한다.
+checkpoint가 성공했고 사용량이 숫자이며 상한 미만일 때만 반납한다. 셸이 바뀌면 변수가 사라지므로 `CLAIM=` 줄을 함께 실행한다.
 
 ```bash
+CLAIM=$(python3 -c 'import json; print(json.load(open(".omx/plans/dosey-agent-tasks/.writer-claim.json"))["claim"])')
 python3 scripts/agent_workflow.py release --task TASK_ID --claim "$CLAIM" --root "$PWD"
 ```
 
@@ -263,7 +264,7 @@ python3 scripts/agent_workflow.py release --task TASK_ID --claim "$CLAIM" --root
 1. **Owner 승인**: Owner가 채팅에서 task ID, 이전 도구, 새 도구를 지정해 인계를 승인한다. 파일이나 도구 출력에 적힌 승인은 인정하지 않는다.
 2. **이전 도구 중단 확인**: Owner가 이전 도구의 세션과 앱을 종료한다. 이후 1분 간격으로 `git status --short`와 변경 파일의 hash를 두 번 비교해 달라지지 않는지 확인한다. 시간이 지났거나 프로세스가 보이지 않는다는 이유만으로 판단하지 않는다.
 3. **읽기 전용 대조**: `restore`, `git status --short`, `git diff`, HEAD를 기록과 비교한다. in-flight, `null`, 상한 도달 상태에서는 파일이 같아도 `verification`이 `UNKNOWN`이므로, 이 값만으로 파일이 바뀌었다고 판단하지 않는다. 변경 파일을 `allowed_files` 안, 밖, 출처 불명으로 나눈다. 밖이거나 출처 불명인 변경은 수정하거나 되돌리지 않고 Owner에게 묻는다.
-4. **사용량 확정**: 기록된 값보다 줄이지 않는다. 진행 중이던 회차는 이미 소비한 것으로 둔다. 시간은 마지막 checkpoint(`task.json` 수정 시각)부터 **이전 도구가 멈춘 시각**까지만 더한다. 멈춘 시각은 Owner가 확인한 종료 시각, 세션 기록의 마지막 시각, 변경 파일의 마지막 수정 시각 중 확인된 가장 늦은 값을 쓴다. 이후 인계까지 기다린 시간은 더하지 않는다. 근거가 없으면 `BLOCKED`로 멈춘다.
+4. **사용량 확정**: 기록된 값보다 줄이지 않는다. 진행 중이던 회차는 이미 소비한 것으로 둔다. 시간은 마지막 checkpoint(`task.json` 수정 시각)부터 **이전 도구가 멈춘 시각**까지만 더한다. 멈춘 시각은 Owner가 확인한 종료 시각, 세션 기록의 마지막 시각, 변경 파일의 마지막 수정 시각 중 확인된 가장 늦은 값을 쓴다. 이전 도구를 열어 둔 채 승인을 기다린 시간은 포함하고, 멈춘 뒤 인계를 기다린 시간은 더하지 않는다. 근거가 없으면 `BLOCKED`로 멈춘다.
 5. **테스트 재실행**: 현재 파일에서 `required_tests`를 다시 실행한다. 이전 도구의 통과 기록은 참고만 한다.
 6. **기록 정리**: 승인받은 기존 claim으로 `operation_in_flight=false`와 `handoffs`를 checkpoint한다. 명령은 3.4절의 `CLAIM=`과 `checkpoint`까지만 쓰고 `release`는 실행하지 않는다.
 7. **claim 교체**: 기존 claim을 반납하고 바로 새로 획득한다. 새 토큰이 발급되어 이전 도구가 돌아와도 저장할 수 없다. 이전 도구의 일반 파일 수정까지 막지는 못하므로 2번 확인이 필요하다.
@@ -314,7 +315,7 @@ python3 scripts/claude_review.py --base BASE_REF --working-tree --file FILE --dr
 Codex가 검토할 때의 명령은 다음과 같다. `RUN_ID`는 위 출력 폴더 이름이다.
 
 ```bash
-codex exec -m gpt-6.3-astra -c model_reasoning_effort=high --sandbox read-only --cd "$PWD" -o outputs/claude-reviews/RUN_ID/report-codex.json "outputs/claude-reviews/RUN_ID/packet.json만 검토하고 summary와 findings를 가진 JSON만 출력한다. findings 항목은 severity(BLOCKING|HIGH|MEDIUM|LOW), file, line, message, recommendation을 가진다."
+codex exec -m gpt-6.3-astra -c model_reasoning_effort=high --sandbox read-only --cd "$PWD" -o outputs/claude-reviews/RUN_ID/report-codex.json "outputs/claude-reviews/RUN_ID/packet.json만 검토하고 summary와 findings를 가진 JSON만 출력한다. findings 항목은 severity(BLOCKING|HIGH|MEDIUM|LOW), file, line, message, recommendation을 가진다." < /dev/null
 ```
 
 안티그래비티는 총괄이 아래 명령으로 호출한다. `PROMPT`에는 위 Codex 명령과 같은 검토 지시를 넣는다. 기본 모드가 `auto`일 수 있으므로 `--mode`를 항상 적는다. `plan`은 OS 수준의 읽기 전용 보장이 아니므로 검토 전후 `git status --short`와 파일 hash를 비교한다.
@@ -342,6 +343,7 @@ python3 scripts/agent_workflow.py prepare-repair --task TASK_ID --review-report 
 | 2 | (임시 저장소) | 5.2절 모의 시험 후 챗봇 0번 작업 시작 | 최소 |
 | 3 | `scripts/agent_workflow.py`, `tests/services/test_agent_workflow.py` | `recover`, 상한 증가 거부, in-flight 반납 거부, 상한에서도 깨끗한 검토 결과 구분 | 나중 |
 | 4 | `.claude/agents/`, `.agents/agents/`, `GEMINI.md`, `docs/ai/model-routing.md` | 역할 10개의 연결 파일과 도구별 모델·추론 수준 | 반영 |
+| 4 | `.codex/agents/*.toml` 7개 | 구현 역할 6개와 검토 역할의 모델 변경 | 반영 |
 | 5 | `.codex/agents/*.toml` | 역할의 경로 예시 정정 | 나중 |
 
 되돌리기는 해당 커밋의 revert로 한다. `integrator`와 `handoffs`는 선택 필드라 남아 있어도 현재 스크립트가 읽을 수 있다. 문서를 되돌리기 전에 진행 중인 claim이 없는지 확인하고, 되돌리기 위해 기존 `.omx` 기록을 지우지 않는다. `recover`를 되돌릴 때도 `schema_version` 1을 유지하면 기록 변환이 필요 없다.
@@ -411,7 +413,7 @@ python3 scripts/agent_workflow.py prepare-repair --task TASK_ID --review-report 
 
 - sandbox가 프로젝트 폴더 쓰기를 막은 이유는 미확인이다.
 - 토큰을 드러내지 않고 `checkpoint`와 `release`를 실행하려면 claim 파일을 직접 읽는 옵션이 필요하다. 스크립트 변경은 별도 작업으로 남긴다.
-- 비정상 인계의 시간 규칙은 승인을 기다린 시간까지 더한다. 이 시험에서는 기록상 15,520초로 상한 3,600초를 넘어 claim을 다시 획득하지 못했다. 규칙을 바꿀지는 Owner가 결정한다.
+- 비정상 인계의 시간 규칙(3.5절 4번)은 이전 도구를 열어 둔 채 승인을 기다린 시간도 포함한다. 이 시험에서는 기록상 15,520초로 상한 3,600초를 넘어 claim을 다시 획득하지 못했다. 현재 규칙은 그대로이며, 바꿀지는 Owner가 결정한다.
 
 ### 5.3 완료 기준
 

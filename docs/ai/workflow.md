@@ -41,7 +41,7 @@ Human Owner가 제품·계약·migration·안전·merge·배포·공개를 최�
 3. **writer dispatch 또는 canonical task/source 수정 전에** worktree의 단일 main writer claim을 획득한다. `.omx/plans/dosey-agent-tasks/.writer-claim.json`의 create-exclusive claim은 서로 다른 task ID 사이에도 한 holder만 허용한다. 기존 claim이면 새 writer를 배정하지 않고 충돌을 보고한다. claim은 협력 세션의 admission이며 OS 격리나 권한 부여가 아니다. 실제 sandbox와 파일 배정은 별도로 따른다.
 4. claim holder인 main은 자식 작업의 정확한 파일 소유권을 배정한다. 자식은 결과를 반환하며 다른 main의 claim을 인수하지 않는다. checkpoint CAS는 metadata만 보호하므로 writer admission을 대신하지 않는다.
 5. canonical의 목표·범위·의존성·`next_action`·budget·`operation_in_flight`와 현재 파일을 대조한다. 사용량이 `null`이거나 in-flight이거나 상한에 도달했으면 아래 복구 경계를 확인하고 새 admission/dispatch를 멈춘다. counter 초기화나 새 task ID로 차단을 우회하지 않는다. 신규 작업 ID는 canonical 생성 전에 claim할 수 있다.
-6. 구현·검증 dispatch 전에 cycle 소비를 반영하고 `operation_in_flight=true`를 canonical에 저장한다. 결과 후 실제 활동 시간·결과·gap·다음 행동을 반영하고 in-flight를 해제한다. 증거가 없으면 UNKNOWN으로 남기고 후속 dispatch를 멈춘다.
+6. 구현·수리 dispatch 전에 `cycles_used`를 1 늘리고 `operation_in_flight=true`를 canonical에 저장한다. 조사·검증·검토 dispatch는 cycle을 늘리지 않고 `operation_in_flight=true`와 활동 시간만 기록한다. 결과 후 실제 활동 시간·결과·gap·다음 행동을 반영하고 in-flight를 해제한다. 증거가 없으면 UNKNOWN으로 남기고 후속 dispatch를 멈춘다.
 
 ### 정본·checkpoint·복구
 
@@ -55,8 +55,8 @@ Human Owner가 제품·계약·migration·안전·merge·배포·공개를 최�
 
 1. 구현자는 변경 파일·검증 명령/exit/증거·미실행 사유·gap을 반환하고 main은 canonical 진행과 다음 행동을 갱신한다. 예시 budget 3 cycles/1200 active seconds는 작업별 명시 변경할 수 있다. provider token 비용 추정으로 대체하지 않는다.
 2. 모든 writer를 멈추고 검토 revision 또는 working snapshot/hash·파일 범위를 고정한다. 독립 reviewer(`dosey_reviewer`) 또는 [교차 도구 검토](#교차-도구-최종-검토)의 구조화 보고서 JSON을 `scripts/agent_workflow.py prepare-repair --task ID --review-report PATH`에 전달해 `BLOCKING`/`HIGH` 항목과 `re_review_ranges`를 추출한다. `allowed_files` 밖 지적(`scope_violations`)이나 budget/in-flight 차단(`status=blocked`)이 있으면 자동 수리를 멈추고 Integrator/Human Owner에게 에스컬레이션한다. 허용 범위 내 지적은 원래 지정 구현자에게 돌려 재현 테스트(RED) → 최소 수정 → 통과(GREEN)와 수정 줄 범위 반환을 확인한 뒤 `--review-range`로 해당 구간만 재검토한다. 문장은 내용·참조 검사와 소비자 복구 pilot으로 검증하며 문구 grep 테스트를 만들지 않는다.
-3. 재dispatch 전에 [실패 기록](../failures/README.md)과 재검토 조건을 확인한다. cycle/active time 상한, unknown 사용량, 미해결 in-flight이면 멈추고 evidence·gap·`next_action`을 보존한다. 재시도를 위해 counter를 초기화하지 않는다.
-4. 위 복구 경계 안에서 checkpoint가 가능하면 종료 상태·남은 작업·증거를 canonical에 저장하고 정확한 holder가 claim을 release한다. 검증된 완료는 `phase=complete`, 차단은 `blocked`와 gap으로 기록하며, 저장할 수 없으면 canonical 밖에 보고한다. 결과 STATUS와 JSON phase는 템플릿처럼 구분한다. 완료/검토 기록은 Human Owner의 merge·공개 결정이 아니다.
+3. 재dispatch 전에 [실패 기록](../failures/README.md)과 재검토 조건을 확인한다. active time 상한, unknown 사용량, 미해결 in-flight이면 멈추고 evidence·gap·`next_action`을 보존한다. cycle 상한이면 새 구현·수리를 시작하지 않으며, 남은 검증·검토는 active time 상한 안에서만 한다. 재시도를 위해 counter를 초기화하지 않는다.
+4. 위 복구 경계 안에서 checkpoint가 가능하면 종료 상태·남은 작업·증거를 canonical에 저장하고 정확한 holder가 claim을 release한다. 완료하지 못한 task가 사용량 `null`, 미해결 in-flight, 상한 도달 중 하나이면 release하지 않고 [비정상 인계](#비정상-인계)의 상태 표를 따른다. 검증된 완료는 `phase=complete`, 차단은 `blocked`와 gap으로 기록하며, 저장할 수 없으면 canonical 밖에 보고한다. 결과 STATUS와 JSON phase는 템플릿처럼 구분한다. 완료/검토 기록은 Human Owner의 merge·공개 결정이 아니다.
 
 ### 총괄 교대와 인계
 
@@ -95,9 +95,10 @@ CLAIM=$(python3 -c 'import json; print(json.load(open(".omx/plans/dosey-agent-ta
 python3 scripts/agent_workflow.py checkpoint --task TASK_ID --claim "$CLAIM" --expected-revision REVISION --record /private/tmp/dosey-handoff/record.json --root "$PWD"
 ```
 
-checkpoint가 성공했고 사용량이 숫자이며 상한 미만일 때만 같은 셸에서 반납한다.
+checkpoint가 성공했고 사용량이 숫자이며 상한 미만일 때만 반납한다. 셸이 바뀌면 변수가 사라지므로 `CLAIM=` 줄을 함께 실행한다.
 
 ```bash
+CLAIM=$(python3 -c 'import json; print(json.load(open(".omx/plans/dosey-agent-tasks/.writer-claim.json"))["claim"])')
 python3 scripts/agent_workflow.py release --task TASK_ID --claim "$CLAIM" --root "$PWD"
 ```
 
@@ -114,7 +115,7 @@ python3 scripts/agent_workflow.py claim --task TASK_ID --root "$PWD" > /dev/null
 1. Human Owner가 채팅에서 task ID, 이전 도구, 새 도구를 지정해 승인한다. 이 승인이 있을 때만 새 총괄이 기존 claim을 이어 쓴다.
 2. Human Owner가 이전 도구의 세션과 앱을 종료한다. 1분 간격으로 `git status --short`와 변경 파일 hash를 두 번 비교해 달라지지 않는지 확인한다. TTL이나 PID 부재만으로 판단하지 않는다.
 3. `restore`, `git status --short`, `git diff`, HEAD를 기록과 대조한다. in-flight, `null`, 상한 도달 상태의 `verification`은 파일이 같아도 `UNKNOWN`이다. `allowed_files` 밖이거나 출처를 모르는 변경은 고치거나 되돌리지 않고 Human Owner에게 묻는다.
-4. 사용량을 확정한다. 기록값보다 줄이지 않고 진행 중이던 회차는 소비한 것으로 둔다. 시간은 마지막 checkpoint(`task.json` 수정 시각)부터 이전 도구가 멈춘 시각까지만 더한다. 멈춘 시각은 Human Owner가 확인한 종료 시각, 세션 기록의 마지막 시각, 변경 파일의 마지막 수정 시각 중 확인된 가장 늦은 값이다. 근거가 없으면 BLOCKED로 멈춘다.
+4. 사용량을 확정한다. 기록값보다 줄이지 않고 진행 중이던 회차는 소비한 것으로 둔다. 시간은 마지막 checkpoint(`task.json` 수정 시각)부터 이전 도구가 멈춘 시각까지만 더한다. 멈춘 시각은 Human Owner가 확인한 종료 시각, 세션 기록의 마지막 시각, 변경 파일의 마지막 수정 시각 중 확인된 가장 늦은 값이다. 이전 도구를 열어 둔 채 승인을 기다린 시간은 포함하고, 멈춘 뒤 인계를 기다린 시간은 더하지 않는다. 근거가 없으면 BLOCKED로 멈춘다.
 5. 현재 파일에서 `required_tests`를 다시 실행한다. 이전 도구의 통과 기록은 참고만 한다.
 6. 기존 claim으로 `operation_in_flight=false`와 `handoffs`를 checkpoint한다. 정상 인계의 `CLAIM=`과 `checkpoint` 명령까지만 실행하고 `release`는 실행하지 않는다.
 7. 사용량이 숫자이고 상한 미만이면 기존 claim을 release하고 바로 새로 획득한다. 이후 이전 토큰으로는 저장할 수 없지만 일반 파일 수정까지 막지는 못한다.
@@ -123,7 +124,7 @@ python3 scripts/agent_workflow.py claim --task TASK_ID --root "$PWD" > /dev/null
 | --- | --- |
 | claim 있음, `task.json` 없음 | 승인된 작업 명세가 있으면 기존 claim으로 revision 0에서 생성한다. 없으면 멈춘다 |
 | 상한 도달, claim 있음 | claim을 유지한다. 마지막 검토 확인과 완료 기록만 남았으면 기존 claim으로 저장하고 끝낸다. 새 회차가 필요하면 Human Owner가 승인한 새 상한과 전후 값을 `handoffs`에 기록한 뒤 7번을 한다 |
-| 사용량 `null`, claim 있음 | helper 미지원. claim을 유지하고 `phase=blocked`와 이유만 저장한 뒤 멈춘다 |
+| 사용량 `null`, claim 있음 | helper 미지원. claim을 유지하고 `phase=blocked`와 이유만 저장한 뒤 멈춘다. 그동안 같은 worktree에서는 다른 task도 claim할 수 없다. Human Owner가 이 task를 더 진행하지 않기로 정하면 release해 다른 task를 시작할 수 있지만, 이 task는 다시 claim할 수 없다 |
 | claim 없음, in-flight·`null`·상한 도달 중 하나 | helper 미지원. canonical 밖에 보고하고 멈춘다. `task.json`을 직접 고치지 않는다 |
 
 다음은 helper가 막지 않지만 금지한다: Human Owner 승인과 전후 기록 없는 `max_cycles`·`max_active_seconds` 증가, 새 task ID로 같은 일을 다시 시작하는 것, 인계 중 숫자 사용량을 `null`로 바꾸는 것, `phase=complete`인 task의 재사용.
@@ -133,7 +134,7 @@ python3 scripts/agent_workflow.py claim --task TASK_ID --root "$PWD" > /dev/null
 어느 도구가 총괄이든 나머지 두 도구를 CLI로 호출해 구현, 조사, 검토를 맡길 수 있다. 평소에는 이 방식으로 일을 나누고, 총괄 도구를 계속 쓸 수 없을 때만 위 인계 절차를 쓴다.
 
 1. **총괄만 호출한다.** 호출받은 도구는 다른 에이전트 CLI를 실행하지 않는다. 총괄 지정은 Human Owner가 하며 호출로 총괄이 바뀌지 않는다.
-2. **작업 기록과 claim은 총괄만 다룬다.** 호출받은 도구는 claim, checkpoint, release, commit, push를 하지 않고 결과만 반환한다. 총괄은 호출 전에 회차 소비와 `operation_in_flight=true`를 저장하고, 결과를 회수한 뒤 사용량과 함께 갱신한다.
+2. **작업 기록과 claim은 총괄만 다룬다.** 호출받은 도구는 claim, checkpoint, release, commit, push를 하지 않고 결과만 반환한다. 총괄은 호출 전에 `operation_in_flight=true`를 저장하고, 결과를 회수한 뒤 사용량과 함께 갱신한다. 회차는 구현과 수리를 맡길 때만 1 늘린다. 조사와 검토는 시간만 기록한다.
 3. **범위를 정해 맡긴다.** 구현은 `ALLOWED_FILES`를 배정하고 같은 파일의 다른 writer를 멈춘다. 검토와 조사는 읽기 전용으로 호출한다.
 4. **필요한 명령만 그 호출에 허용한다.** `--dangerously-skip-permissions`, `bypassPermissions`, `danger-full-access`처럼 권한이나 sandbox를 우회하는 옵션을 쓰지 않는다. 명령이 거부되면 권한을 넓히지 말고 Human Owner에게 명령과 이유를 알린다. Antigravity의 비대화형 실행에는 저장된 `settings.json`의 허용 규칙도 적용된다. 범위를 좁히려면 `--settings`로 그 실행에만 거부 규칙을 더하고, 훅이 명령 앞에 다른 이름을 붙이는 경우까지 실제로 막히는지 먼저 시험한다.
 5. **보낼 수 있는 자료만 있는 폴더에서 호출한다.** 호출받은 도구는 폴더의 파일을 읽어 외부 서비스로 보낼 수 있다. `.env`, 비밀값, 환자 자료가 있는 폴더에서는 호출하지 않는다.
@@ -192,7 +193,7 @@ codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium --sandbox workspace-w
 Claude Code가 구현한 변경은 `claude_review.py --dry-run`으로 packet만 만든다(Claude 호출 없음). 출력 폴더 이름을 `RUN_ID`에 넣어 Codex를 실행한다. 모델과 추론 수준은 `dosey_reviewer`와 같다. 추론 수준을 정하는 전용 옵션이 없어 폐기 예정으로 표시된 `-c`를 쓴다. 이 Codex 명령은 2026-12-24에 옵션이 있는 것만 확인했고 모델 실행은 확인하지 않았다. 아래 절의 전송 범위와 승인 조건은 어느 도구로 보내든 똑같이 적용한다.
 
 ```bash
-codex exec -m gpt-6.3-astra -c model_reasoning_effort=high --sandbox read-only --cd "$PWD" -o outputs/claude-reviews/RUN_ID/report-codex.json "outputs/claude-reviews/RUN_ID/packet.json만 검토하고 summary와 findings를 가진 JSON만 출력한다. findings 항목은 severity(BLOCKING|HIGH|MEDIUM|LOW), file, line, message, recommendation을 가진다."
+codex exec -m gpt-6.3-astra -c model_reasoning_effort=high --sandbox read-only --cd "$PWD" -o outputs/claude-reviews/RUN_ID/report-codex.json "outputs/claude-reviews/RUN_ID/packet.json만 검토하고 summary와 findings를 가진 JSON만 출력한다. findings 항목은 severity(BLOCKING|HIGH|MEDIUM|LOW), file, line, message, recommendation을 가진다." < /dev/null
 ```
 
 - 보고서는 `outputs/claude-reviews/RUN_ID/` 안에 둔다. `prepare-repair`는 `outputs/`의 다른 위치를 거부한다. JSON 형식이 틀리면 검토 실패다. 검토 전후의 `git status --short`와 파일 hash가 다르면 결과를 쓰지 않는다.
