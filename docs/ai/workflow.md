@@ -146,7 +146,8 @@ codex exec -m gpt-6.3-astra -c model_reasoning_effort=high --sandbox read-only -
 - 보고서는 `outputs/claude-reviews/RUN_ID/` 안에 둔다. `prepare-repair`는 `outputs/`의 다른 위치를 거부한다. JSON 형식이 틀리면 검토 실패다. 검토 전후의 `git status --short`와 파일 hash가 다르면 결과를 쓰지 않는다.
 - `prepare-repair`의 `re_review_argv`는 항상 `claude_review.py`와 `--dry-run`이다. 실제 Claude 검토 때는 `--dry-run`을 빼고, Claude Code가 구현했으면 위 방법으로 재검토한다.
 - 상한에 도달하면 깨끗한 보고서에도 `prepare-repair`가 `blocked`를 반환한다. 이때는 총괄이 보고서를 직접 확인한다.
-- 다른 도구를 쓸 수 없으면 같은 도구의 새 세션에서 고정된 변경만 검토하고 "동일 도구 별도 세션 검토, 교차 도구 검토 미실행"으로 기록한다. 공유 계약, migration, 보안, 개인정보, 의료 안전 변경은 `phase=review`에 두고 Human Owner가 대기나 예외를 결정한다.
+- 다른 두 도구를 모두 쓸 수 없으면 같은 도구의 새 세션에서 [예비 모델](model-routing.md#예비-모델)로 고정된 변경만 검토하고 "동일 도구 별도 세션 검토, 교차 도구 검토 미실행"으로 기록한다. 공유 계약, migration, 보안, 개인정보, 의료 안전 변경은 `phase=review`에 두고 Human Owner가 대기나 예외를 결정한다. 같은 회사의 다른 모델이 검토해도 이 조건은 같다.
+- 설계 검토에서 의견이 갈리면 한 번만 별도 검토를 받는다. 새 세션에 쟁점과 근거 자료만 주고 다른 검토자의 결론은 보여 주지 않는다. 다수결로 정하지 않고 Human Owner가 결정한다.
 
 ### 작업 중 커밋과 GitHub 기록
 

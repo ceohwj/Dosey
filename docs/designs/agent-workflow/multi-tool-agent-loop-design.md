@@ -172,7 +172,7 @@ name, description, model, model_reasoning_effort, sandbox_mode는 Codex 설정�
 | Claude Code | 일반 하위 에이전트에 위 문장을 전달하거나 총괄이 직접 수행 | `.claude/agents/`의 역할 10개. 정본을 읽으라는 지침과 `model`, `effort`, `tools`만 둔다 |
 | 안티그래비티 | Owner가 시작한 세션에서 위 문장을 전달하거나 총괄이 직접 수행 | `.agents/agents/`의 역할 10개. 같은 방식으로 `model` 티어를 둔다 |
 
-역할별 모델과 추론 수준은 [model-routing](../../ai/model-routing.md)에 정리한다. Claude Code는 Codex의 `gpt-6.2-sol`을 `claude-opus-5-6`에 대응시키고 추론 수준은 같은 값을 쓴다. 안티그래비티는 Neon을 기본으로, Carbon을 고위험 검토에, Helium을 Neon 사용량이 부족할 때 배정하고 하위 에이전트를 부를 때 모델 이름을 명시한다.
+역할별 모델과 추론 수준은 [model-routing](../../ai/model-routing.md)에 정리한다. Claude Code는 Codex의 `gpt-6.2-sol`을 `claude-opus-5-6`에 대응시키고 추론 수준은 같은 값을 쓴다. 안티그래비티는 Neon을 기본으로, Carbon을 고위험 검토에, Helium을 Neon의 일시 장애 때 쓰는 예비 모델로 배정하고 하위 에이전트를 부를 때 모델 이름을 명시한다.
 
 안티그래비티가 총괄을 맡을 때는 Owner가 같은 worktree 루트에서 아래 명령으로 시작한다. 옵션이 있는 것만 확인했고 실행은 미확인이다. `--sandbox` 안에서 `agy`가 `scripts/agent_workflow.py checkpoint`를 실행할 수 있는지는 5.2절의 실제 인계 시험에서 확인한다.
 
