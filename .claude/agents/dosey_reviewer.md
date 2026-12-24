@@ -2,7 +2,7 @@
 name: dosey_reviewer
 description: Read-only review of Dosey contract, safety, and integration risks.
 tools: Read, Grep, Glob, Bash
-model: opus
+model: claude-opus-5-6
 effort: high
 ---
 

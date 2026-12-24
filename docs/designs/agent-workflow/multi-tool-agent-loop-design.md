@@ -74,7 +74,7 @@ Codex 토큰이 부족해지면 Claude Code나 안티그래비티가 같은 기�
 | 프로젝트 지침 | `AGENTS.md` | `CLAUDE.md`. 이 저장소는 `@AGENTS.md`로 가져온다([S4]) | `AGENTS.md`와 `GEMINI.md`를 함께 로딩([S6]) |
 | 프로젝트 역할 위치 | `.codex/agents/*.toml`([S1]) | `.claude/agents/*.md`([S2]) | `.agents/agents/*.md`([S3]) |
 | 하위 에이전트 권한 | 부모의 sandbox와 승인을 상속 | `tools`, `disallowedTools`로 도구를 제한 가능 | 부모 권한 상속, `tools`로 허용 목록 지정 |
-| 하위 에이전트 모델 | 파일에 모델 ID 지정 | 별칭, 모델 ID, `inherit` | `inherit`, `flash`, `pro` |
+| 하위 에이전트 모델 | 파일에 모델 ID 지정 | 별칭, 모델 ID, `inherit` | 파일은 `inherit`, `flash`, `pro`, 호출할 때는 모델 이름도 가능(1.6.2 이상) |
 | 지침 크기 제한 | 이번에 확인하지 않음 | 파일당 200줄 미만 권장 | 규칙 파일당 24,000바이트에서 잘림 |
 
 | 미확인 항목 | 없어도 동작하는 대안 |
@@ -172,7 +172,7 @@ name, description, model, model_reasoning_effort, sandbox_mode는 Codex 설정�
 | Claude Code | 일반 하위 에이전트에 위 문장을 전달하거나 총괄이 직접 수행 | `.claude/agents/`의 역할 10개. 정본을 읽으라는 지침과 `model`, `effort`, `tools`만 둔다 |
 | 안티그래비티 | Owner가 시작한 세션에서 위 문장을 전달하거나 총괄이 직접 수행 | `.agents/agents/`의 역할 10개. 같은 방식으로 `model` 티어를 둔다 |
 
-역할별 모델과 추론 수준은 [model-routing](../../ai/model-routing.md)에 정리한다. Claude Code는 Codex의 `gpt-6.2-sol`을 `opus`, `gpt-6.1-terra`를 `sonnet`에 대응시키고 추론 수준은 같은 값을 쓴다. 안티그래비티는 기존 Gemini 배정을 따른다.
+역할별 모델과 추론 수준은 [model-routing](../../ai/model-routing.md)에 정리한다. Claude Code는 Codex의 `gpt-6.2-sol`을 `claude-opus-5-6`, `gpt-6.1-terra`를 `claude-sonnet-5-6`에 대응시키고 추론 수준은 같은 값을 쓴다. 안티그래비티는 Helium, Neon, Carbon을 역할별로 배정하고 하위 에이전트를 부를 때 모델 이름을 명시한다.
 
 안티그래비티가 총괄을 맡을 때는 Owner가 같은 worktree 루트에서 아래 명령으로 시작한다. 옵션이 있는 것만 확인했고 실행은 미확인이다. `--sandbox` 안에서 `agy`가 `scripts/agent_workflow.py checkpoint`를 실행할 수 있는지는 5.2절의 실제 인계 시험에서 확인한다.
 

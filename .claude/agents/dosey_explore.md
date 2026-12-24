@@ -2,7 +2,7 @@
 name: dosey_explore
 description: Read-only repository mapping for a bounded Dosey question.
 tools: Read, Grep, Glob, Bash
-model: opus
+model: claude-opus-5-6
 effort: low
 ---
 

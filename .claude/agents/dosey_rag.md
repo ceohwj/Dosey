@@ -2,7 +2,7 @@
 name: dosey_rag
 description: Bounded Source, retrieval, evidence/citation and deterministic evaluation implementation.
 tools: Read, Grep, Glob, Bash, Edit, Write
-model: sonnet
+model: claude-sonnet-5-6
 effort: medium
 ---
 

@@ -2,7 +2,7 @@
 name: dosey_writer
 description: Documentation updates from settled Dosey contracts and evidence.
 tools: Read, Grep, Glob, Bash, Edit, Write
-model: opus
+model: claude-opus-5-6
 effort: medium
 ---
 

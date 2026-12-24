@@ -2,7 +2,7 @@
 name: dosey_frontend
 description: Bounded Frontend UI, accessibility, API consumption and component/E2E implementation.
 tools: Read, Grep, Glob, Bash, Edit, Write
-model: sonnet
+model: claude-sonnet-5-6
 effort: medium
 ---
 

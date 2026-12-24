@@ -2,7 +2,7 @@
 name: dosey_backend
 description: Bounded API, service/repository, ownership and transaction implementation.
 tools: Read, Grep, Glob, Bash, Edit, Write
-model: sonnet
+model: claude-sonnet-5-6
 effort: medium
 ---
 

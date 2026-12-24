@@ -2,7 +2,7 @@
 name: dosey_integration_verifier
 description: Read-only verification of a Dosey flow across Frontend, API, Backend, and Worker boundaries.
 tools: Read, Grep, Glob, Bash
-model: opus
+model: claude-opus-5-6
 effort: medium
 ---
 
