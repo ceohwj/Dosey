@@ -135,16 +135,16 @@ python3 scripts/agent_workflow.py claim --task TASK_ID --root "$PWD" > /dev/null
 1. **총괄만 호출한다.** 호출받은 도구는 다른 에이전트 CLI를 실행하지 않는다. 총괄 지정은 Human Owner가 하며 호출로 총괄이 바뀌지 않는다.
 2. **작업 기록과 claim은 총괄만 다룬다.** 호출받은 도구는 claim, checkpoint, release, commit, push를 하지 않고 결과만 반환한다. 총괄은 호출 전에 회차 소비와 `operation_in_flight=true`를 저장하고, 결과를 회수한 뒤 사용량과 함께 갱신한다.
 3. **범위를 정해 맡긴다.** 구현은 `ALLOWED_FILES`를 배정하고 같은 파일의 다른 writer를 멈춘다. 검토와 조사는 읽기 전용으로 호출한다.
-4. **필요한 명령만 그 호출에 허용한다.** `--dangerously-skip-permissions`, `bypassPermissions`, `danger-full-access`처럼 권한이나 sandbox를 우회하는 옵션을 쓰지 않는다. 명령이 거부되면 권한을 넓히지 말고 Human Owner에게 명령과 이유를 알린다.
+4. **필요한 명령만 그 호출에 허용한다.** `--dangerously-skip-permissions`, `bypassPermissions`, `danger-full-access`처럼 권한이나 sandbox를 우회하는 옵션을 쓰지 않는다. 명령이 거부되면 권한을 넓히지 말고 Human Owner에게 명령과 이유를 알린다. Antigravity의 비대화형 실행에는 저장된 `settings.json`의 허용 규칙도 적용된다. 범위를 좁히려면 `--settings`로 그 실행에만 거부 규칙을 더하고, 훅이 명령 앞에 다른 이름을 붙이는 경우까지 실제로 막히는지 먼저 시험한다.
 5. **보낼 수 있는 자료만 있는 폴더에서 호출한다.** 호출받은 도구는 폴더의 파일을 읽어 외부 서비스로 보낼 수 있다. `.env`, 비밀값, 환자 자료가 있는 폴더에서는 호출하지 않는다.
-6. **종료 코드만 믿지 않는다.** 호출 전후의 `git status --short`와 파일 hash를 비교하고, 권한 거부, 허용 파일 밖의 변경, 테스트 결과를 총괄이 직접 확인한다.
+6. **종료 코드만 믿지 않는다.** `agy`는 명령이 거부돼 빈 보고로 멈춰도 `SUCCESS`와 exit 0을 반환했다. 호출 전후의 `git status --short`와 파일 hash를 비교하고, 권한 거부, 허용 파일 밖의 변경, 테스트 결과를 총괄이 직접 확인한다.
 
 | 총괄 | 호출할 도구 | 명령 | 2026-12-24 확인 상태 |
 | --- | --- | --- | --- |
 | Codex | Claude Code | A | 미확인. 검토용 `claude_review.py`는 기존 지원 |
 | Codex | Antigravity | B | 미확인 |
 | Claude Code | Codex | C | 모델과 추론 수준 적용까지 확인. 사용량 한도로 응답은 미확인 |
-| Claude Code | Antigravity | B | 읽기 전용 응답 확인. 셸 명령은 권한이 없어 자동 거부됨. 구현은 미확인 |
+| Claude Code | Antigravity | B | 읽기 전용 응답과 문서 1개 편집 확인. 허용하지 않은 셸 명령은 자동 거부됨. 코드 구현은 미확인 |
 | Antigravity | Claude Code | A | 미확인. sandbox의 네트워크 제한 때문에 추가 승인이 필요할 수 있음 |
 | Antigravity | Codex | C | 미확인. 위와 같음 |
 
@@ -320,7 +320,7 @@ agy --model gemini-4-neon-high --sandbox --mode=plan
 
 보안·인증·의료 안전·공유 계약·DB migration 검토는 모델을 `gemini-4-carbon-high`로 바꾼다.
 
-총괄이나 구현을 맡길 때는 다음으로 시작한다. 2026-12-24 시험에서 작업 기록 복원은 됐지만 sandbox 안의 `scripts/agent_workflow.py claim`이 `io_error`로 실패했고 원인은 미확인이다. 실패하면 우회하지 말고 멈춘 뒤 해당 명령의 승인을 Human Owner에게 요청한다.
+총괄이나 구현을 맡길 때는 다음으로 시작한다. 2026-12-24 시험에서 sandbox 안의 셸은 별도 worktree 전체에 쓰지 못했고(`EPERM`) `scripts/agent_workflow.py claim`도 `io_error`로 실패했다. 공식 문서는 프로젝트 폴더에 쓸 수 있다고 하므로 이 차이의 이유는 미확인이다. Human Owner가 이 스크립트만 sandbox 밖 실행을 승인하자 `claim`은 성공했다. 실패하면 우회하지 말고 멈춘 뒤 해당 명령의 승인을 Human Owner에게 요청한다. 비대화형 실행에서는 토큰을 숨기려고 명령 치환을 넣은 `checkpoint`가 자동 거부돼 정상 인계를 끝내지 못했다. 이 문제를 해결하기 전에는 Antigravity가 총괄을 맡는 작업을 대화형으로 실행하고, 막히면 [비정상 인계](#비정상-인계)를 따른다.
 
 ```bash
 agy --model gemini-4-neon-medium --sandbox --mode=accept-edits

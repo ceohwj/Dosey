@@ -1,6 +1,6 @@
 # 공용 멀티 에이전트 루프와 총괄 인계 설계
 
-- **상태**: In Review (최소 범위 문서와 역할 연결 파일은 이 브랜치에 반영. 스크립트 변경과 실제 도구 간 인계 시험은 남음)
+- **상태**: In Review (최소 범위 문서와 역할 연결 파일은 이 브랜치에 반영. 실제 인계 시험 1회는 5.2절에 기록. 스크립트 변경과 교차 도구 검토는 남음)
 - **작성일**: 2026-12-24
 - **기준 revision**: `origin/develop` `2f537bd`
 - **관련 문서 / 계약**: [AGENTS](../../../AGENTS.md), [workflow](../../ai/workflow.md), [task 템플릿](../../ai/task-template.md), [model-routing](../../ai/model-routing.md), [기여 기준](../../../CONTRIBUTING.md)
@@ -174,7 +174,7 @@ name, description, model, model_reasoning_effort, sandbox_mode는 Codex 설정�
 
 역할별 모델과 추론 수준은 [model-routing](../../ai/model-routing.md)에 정리한다. Claude Code는 Codex의 `gpt-6.2-sol`을 `claude-opus-5-6`에 대응시키고 추론 수준은 같은 값을 쓴다. 안티그래비티는 Neon을 기본으로, Carbon을 고위험 검토에, Helium을 Neon의 일시 장애 때 쓰는 예비 모델로 배정하고 하위 에이전트를 부를 때 모델 이름을 명시한다.
 
-안티그래비티가 총괄을 맡을 때는 Owner가 같은 worktree 루트에서 아래 명령으로 시작한다. 2026-12-24 실제 인계 시험에서 기록 복원과 상태 보고는 통과했지만, `--sandbox` 안의 `claim`이 `io_error`로 실패했다. 원인은 미확인이다. 실패하면 우회하지 말고 멈춘 뒤 해당 명령의 승인을 Human Owner에게 요청한다.
+안티그래비티가 총괄을 맡을 때는 Owner가 같은 worktree 루트에서 아래 명령으로 시작한다. 실제 인계 시험에서 확인한 sandbox 제한과 비대화형 실행의 한계는 5.2절에 있다. 실패하면 우회하지 말고 멈춘 뒤 해당 명령의 승인을 Human Owner에게 요청한다.
 
 ```bash
 agy --model gemini-4-neon-medium --sandbox --mode=accept-edits
@@ -393,6 +393,25 @@ python3 scripts/agent_workflow.py prepare-repair --task TASK_ID --review-report 
 | 상한 도달 | `cycles_used=3`, `max_cycles=3` | 깨끗한 보고서로 `prepare-repair` 실행 | 현재는 `blocked`. 총괄이 보고서를 직접 확인 |
 
 스크립트 수준의 시험과 별도로, 최소 범위를 적용한 뒤 Owner가 합성 문서 작업 하나로 Codex → Claude Code, Codex → 안티그래비티 인계를 한 번씩 확인한다. 새 총괄이 이전 대화 없이 목표, 허용 파일, 남은 회차, 다음 행동을 정확히 말하고 검토까지 마치면 통과다.
+
+#### 실제 인계 시험 결과 (2026-12-24~25)
+
+별도 worktree에서 연습 문서 하나로 Claude Code와 안티그래비티(`agy` 1.6.4) 사이의 인계를 한 번 왕복했다. 가는 인계는 정상, 돌아오는 인계는 비정상이었다.
+
+| 단계 | 결과 |
+|---|---|
+| Claude Code의 기록 저장과 claim 반납 | 통과 |
+| 안티그래비티의 기록 복원과 상태 보고 | 통과 |
+| 안티그래비티의 `claim` | sandbox 안에서는 `EPERM`으로 실패. Owner가 스크립트만 sandbox 밖 실행을 승인한 뒤 통과 |
+| 남은 작업과 `required_tests` | 통과. 허용 파일만 변경됨 |
+| 안티그래비티의 `checkpoint`와 `release` | 실패. 명령 치환을 넣은 `checkpoint`가 비대화형 실행에서 자동 거부됨 |
+| Claude Code의 비정상 인계 | Owner 승인과 이전 도구 종료 확인 후 기존 claim으로 완료 기록을 저장하고 반납 |
+
+남은 문제는 다음과 같다.
+
+- sandbox가 프로젝트 폴더 쓰기를 막은 이유는 미확인이다.
+- 토큰을 드러내지 않고 `checkpoint`와 `release`를 실행하려면 claim 파일을 직접 읽는 옵션이 필요하다. 스크립트 변경은 별도 작업으로 남긴다.
+- 비정상 인계의 시간 규칙은 승인을 기다린 시간까지 더한다. 이 시험에서는 기록상 15,520초로 상한 3,600초를 넘어 claim을 다시 획득하지 못했다. 규칙을 바꿀지는 Owner가 결정한다.
 
 ### 5.3 완료 기준
 
