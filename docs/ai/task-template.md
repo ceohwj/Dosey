@@ -11,7 +11,7 @@ EXISTING_CHANGES: 보존할 기존 변경
 SCOPE:
 ALLOWED_FILES: 정확한 파일 목록 (예상 신규 파일도 명시)
 FORBIDDEN_FILES:
-DEPENDENCIES: 선행 task/contract 및 완료 조건
+DEPENDENCIES: 선행 task ID (계약 조건은 AUTHORITATIVE_CONTRACT나 CONTRACT_REQUEST에 기록)
 AUTHORITATIVE_CONTRACT: current/target/proposed 상태와 정본 경로
 ACCEPTANCE_CRITERIA: 재현 가능한 결과
 REQUIRED_TESTS: 명령·환경·성공 조건, 외부 호출 허용 여부
@@ -27,7 +27,7 @@ CHANGED_FILES:
 CHECKS: 명령 / exit / 결과 / 근거 위치
 NOT_RUN: 사유
 KNOWN_GAPS:
-REVIEW: 내부/Claude, 검토 대상 SHA/hash, 지적과 처리
+REVIEW: 내부/교차 도구와 도구 이름, 검토 대상 SHA/hash, 지적과 처리
 CHANGE_COMMITS: 확인된 실제 SHA, 무엇을 왜 바꿨는지, 검사 결과와 근거. 없으면 미커밋
 NEXT_DEPENDENCIES:
 ```
@@ -73,7 +73,7 @@ NEXT_DEPENDENCIES:
 | --- | --- |
 | `schema_version`, `task_id`, `base_revision` | version 1, TASK_ID, BASE_REVISION |
 | `goal`, `allowed_files`, `forbidden_files` | GOAL, SCOPE의 정확한 ALLOWED_FILES, FORBIDDEN_FILES |
-| `dependencies`, `authoritative_contract` | DEPENDENCIES, AUTHORITATIVE_CONTRACT의 경로. 원본의 current/target/proposed 상태 확인 |
+| `dependencies`, `authoritative_contract` | DEPENDENCIES의 task ID만 기록(`plan-batch`가 모든 값을 task ID로 해석하므로 문장이나 계약 경로는 계속 `waiting`이 됨), AUTHORITATIVE_CONTRACT의 경로. 원본의 current/target/proposed 상태 확인 |
 | `acceptance_criteria`, `required_tests`, `non_goals` | ACCEPTANCE_CRITERIA, REQUIRED_TESTS, NON_GOALS |
 | `phase`, `revision` | phase는 `planned/running/review/complete/blocked`; revision은 bool이 아닌 0 이상 정수. 최초 expected revision 0 → 저장 revision 1 |
 | `completed`, `known_gaps`, `next_action` | 수행 결과, KNOWN_GAPS, 다음 행동. checkpoint에만 저장하지 않음 |
@@ -83,6 +83,30 @@ NEXT_DEPENDENCIES:
 예시의 모든 필드는 필수다. 목록은 문자열 배열, goal/base revision/next action은 문자열, in-flight는 bool이다. counter는 bool/음수를 허용하지 않고 사용량이 불명확하면 `cycles_used` 또는 `active_seconds`를 `null`로 남긴다. UNKNOWN을 0으로 치환하지 않는다. 상한을 명시하고 사용량을 조용히 감소시키지 않는다. 추가 evidence 필드는 bounded·비민감 값만 허용한다. OWNER_AGENT·EXISTING_CHANGES·CONTRACT_REQUEST·REVIEW_SCOPE·CHECKS·NOT_RUN·REVIEW 등 기존 상세 정보는 task evidence로 연결하며 별도 전역 진행 ledger를 만들지 않는다.
 
 `phase`는 진행 단계이며 결과 STATUS와 별개다. READY_FOR_REVIEW는 `review`, 차단은 `blocked`와 known gaps로 표현한다. READY_TO_MERGE 추천을 merge 승인 상태로 추가하지 않는다. 검증 명령·exit·시점·revision/hash·지적과 수리 증거를 결과에 남기며 unrun을 PASS로 표시하지 않는다.
+
+## 선택적인 총괄 인계 근거
+
+총괄 도구와 인계 이력은 선택 evidence 필드 `integrator`, `handoffs`에 남긴다. 절차는 [총괄 교대와 인계](workflow.md#총괄-교대와-인계)를 따른다. 다음은 형식 설명용 합성 예시이며 실제 승인이나 인계 기록이 아니다.
+
+```json
+{
+  "integrator": {"tool": "claude", "since_revision": 5},
+  "handoffs": [
+    {
+      "from": "codex",
+      "to": "claude",
+      "kind": "abnormal",
+      "from_revision": 4,
+      "owner_approval": "승인 날짜와 채팅 승인이라는 사실을 쓰는 자리",
+      "budget_before": {"max_cycles": 3, "max_active_seconds": 1200, "cycles_used": 1, "active_seconds": 100},
+      "budget_after": {"max_cycles": 3, "max_active_seconds": 1200, "cycles_used": 1, "active_seconds": 700},
+      "evidence": "HEAD, 변경 파일 대조, 재실행한 테스트와 종료 코드를 쓰는 자리"
+    }
+  ]
+}
+```
+
+`tool`, `from`, `to`는 `codex`, `claude`, `antigravity` 중 하나이고 `kind`는 `normal` 또는 `abnormal`이다. claim 토큰은 기록하지 않는다. helper는 이 필드의 내용이나 승인의 진위를 검증하지 않는다. 기존 필수 필드와 `schema_version: 1`은 그대로다.
 
 ## 선택적인 커밋 근거
 

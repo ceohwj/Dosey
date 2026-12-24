@@ -4,7 +4,7 @@ Follow `AGENTS.md` as the repository authority, and read `SECURITY.md`, `docs/pr
 
 ## Role-based model routing
 
-When spawning Antigravity `/teamwork` (Swarm) workers or subagents for Dosey tasks, apply the 3-tier Gemini 4 routing in `docs/ai/model-routing.md`:
+Use the Dosey subagents in `.agents/agents/`; each reads its role from `.codex/agents/*.toml` and sets its model tier. When spawning `/teamwork` workers or subagents for Dosey tasks, apply the 3-tier Gemini 4 routing in `docs/ai/model-routing.md`:
 
 - **Main Coordinator (Integrator)**: `gemini-4-neon-medium` (or `Orchestrator (Neon)`) for routine work; escalate to `gemini-4-carbon-medium` / `Orchestrator (Carbon)` for large architecture design, `/goal` long-horizon runs, or multi-domain `/teamwork` swarms
 - **Explore / Writer (`dosey_explore`, `dosey_writer`)**: Gemini 4 Hydrogen (`gemini-4-hydrogen-low` / `gemini-4-hydrogen-medium`, or `flash` subagent tier)

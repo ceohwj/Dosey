@@ -1,6 +1,6 @@
-# Codex · Antigravity 역할·모델 설정과 검증 범위
+# Codex · Claude Code · Antigravity 역할·모델 설정과 검증 범위
 
-Codex 설정 정본은 `.codex/config.toml`과 `.codex/agents/*.toml`이며, Antigravity 진입점은 [GEMINI.md](../../GEMINI.md)다. 운영 절차는 [workflow](workflow.md), 작업 입력/결과는 [task-template](task-template.md), 공통 권한은 [AGENTS](../../AGENTS.md)를 따른다. 이 문서는 설정을 실행하거나 모델 선택을 덮어쓰지 않는다.
+Codex 설정 정본은 `.codex/config.toml`과 `.codex/agents/*.toml`이며, Antigravity 진입점은 [GEMINI.md](../../GEMINI.md)다. 역할 책임의 정본은 `.codex/agents/*.toml` 하나이고, `.claude/agents/*.md`와 `.agents/agents/*.md`는 도구별 모델·권한만 담아 정본을 읽게 하는 연결 파일이다. 운영 절차는 [workflow](workflow.md), 작업 입력/결과는 [task-template](task-template.md), 공통 권한은 [AGENTS](../../AGENTS.md)를 따른다. 이 문서는 설정을 실행하거나 모델 선택을 덮어쓰지 않는다.
 
 ## Codex 모델 배분
 
@@ -20,11 +20,28 @@ Codex 설정 정본은 `.codex/config.toml`과 `.codex/agents/*.toml`이며, Ant
 
 2026-11-23 Human Owner 지시로 Codex 로컬 카탈로그(`~/.codex/models_cache.json`)에서 `gpt-6.2-sol` 및 지원 reasoning 값을 확인하고, 기존 `gpt-6.1-sol`을 사용하던 5개 역할(main 기본값·explore·writer·integration_verifier·reviewer)만 `gpt-6.2-sol`로 교체했다. 구현 6개 역할의 `gpt-6.1-terra`와 기존 reasoning·sandbox/권한·역할 지침은 그대로 유지했다. (2026-11-05 최초 6.1 Sol/Terra 배분 이력은 보존하며, 전역 Codex/OMX와 서비스 LLM 모델은 바꾸지 않는다.)
 
+## Claude Code 모델 배분
+
+Claude Code는 GPT 모델을 실행하지 않으므로 같은 급의 Claude 모델로 맞추고 추론 수준은 Codex와 같은 값을 쓴다. `gpt-6.2-sol`은 `opus`, `gpt-6.1-terra`는 `sonnet`에 대응한다. 이는 역할 배분 기준이며 두 회사 모델의 성능이 같다는 뜻은 아니다. 설정 정본은 `.claude/agents/*.md`다.
+
+| 역할 | `model` | `effort` | 도구 |
+|---|---|---|---|
+| `dosey_explore` | `opus` | `low` | 읽기·셸 |
+| `dosey_writer` | `opus` | `medium` | 읽기·셸·편집 |
+| `dosey_executor`, `dosey_frontend`, `dosey_backend`, `dosey_llm`, `dosey_ocr`, `dosey_rag` | `sonnet` | `medium` | 읽기·셸·편집 |
+| `dosey_integration_verifier` | `opus` | `medium` | 읽기·셸 |
+| `dosey_reviewer` | `opus` | `high` | 읽기·셸 |
+
+- 총괄(main)은 `opus`/`medium`이 Codex 기본값에 대응한다. 사용자의 세션 설정을 덮어쓰지 않도록 프로젝트 설정으로 고정하지 않으며, 시작할 때 `claude --model opus --effort medium`으로 고른다.
+- 역할을 부를 때 `model`을 따로 지정하면 파일 설정보다 우선하므로 지정하지 않는다. `CLAUDE_CODE_EFFORT_LEVEL` 환경 변수는 파일의 `effort`보다 우선한다.
+- `opus`, `sonnet`은 별칭이라 실제 버전은 바뀔 수 있다. 부모 세션이 같은 계열이면 부모와 같은 버전으로 실행된다.
+- 읽기 역할도 diff 확인을 위해 셸을 쓴다. 편집 도구가 없을 뿐 OS 수준의 읽기 전용은 아니므로 검토 전후 `git status --short`와 파일 hash를 비교한다.
+
 ## Antigravity 역할별 모델 배분
 
-Antigravity는 `.codex/agents/*.toml` 대신 [GEMINI.md](../../GEMINI.md)와 이 문서의 기준에 따라 `/teamwork`(Swarm) 워커의 `model` 핀 지정 또는 `invoke_subagent` 티어를 역할별로 배정한다. Gemini 4 3종(Hydrogen · Neon · Carbon)과 Orchestrator를 작업 무게에 맞춰 3단계로 나눈다.
+Antigravity는 이 문서의 기준에 따라 `/teamwork` 워커의 `model` 핀 지정 또는 `invoke_subagent` 티어를 역할별로 배정한다. 하위 에이전트 티어는 `.agents/agents/*.md`의 `model`에 설정돼 있다. 이 필드는 `inherit`, `flash`, `pro`만 받으므로 하위 에이전트의 추론 수준은 역할별로 고정할 수 없다. `inherit`인 구현 역할은 부모 세션을 따르므로 총괄을 `gemini-4-neon-medium`으로 시작한다. 공식 문서상 [신뢰하지 않은 폴더](https://antigravity.google/docs/workspace-trust/)에서는 프로젝트 역할을 불러오지 않는다. Human Owner가 폴더 신뢰를 결정하고, 시작 후 `/agents`에서 `dosey_*`가 보이는지 확인한다. 보이지 않으면 [역할 전달](workflow.md#역할-전달)의 문장을 쓴다. Gemini 4 3종(Hydrogen · Neon · Carbon)과 Orchestrator를 작업 무게에 맞춰 3단계로 나눈다.
 
-| 역할 그룹 | 해당 역할 | Swarm (`/teamwork`) 모델 | Subagent 티어 | 작업 |
+| 역할 그룹 | 해당 역할 | `/teamwork` 모델 | Subagent 티어 | 작업 |
 |---|---|---|---|---|
 | **탐색** | `dosey_explore` | `gemini-4-hydrogen-low` | `flash` | bounded 조사 (read-only, 초고속) |
 | **문서** | `dosey_writer` | `gemini-4-hydrogen-medium` | `flash` | 확정 사실 문서화 |
@@ -46,12 +63,13 @@ Antigravity는 `.codex/agents/*.toml` 대신 [GEMINI.md](../../GEMINI.md)와 이
 
 ## 외부 도구
 
-Claude Code는 Codex 내부 역할의 model로 등록하지 않았다. Integrator가 `scripts/claude_review.py`로 선택한 packet에 대한 외부 검토를 요청한다. 명령·자료 범위·로그인·결과·실패 처리는 workflow에 있다. 내부 reviewer는 빠른 검토/외부 검토 불가 시 명시적인 대안이며 외부 검토를 실행한 것처럼 기록하지 않는다.
+Claude Code는 Codex 내부 역할의 model로 등록하지 않았다. Claude Code가 구현하지 않은 변경은 Integrator가 `scripts/claude_review.py`로 선택한 packet에 대한 외부 검토를 요청한다. 명령·자료 범위·로그인·결과·실패 처리는 workflow에 있다. 내부 reviewer는 빠른 검토/외부 검토 불가 시 명시적인 대안이며 외부 검토를 실행한 것처럼 기록하지 않는다.
 
-Antigravity는 Human Owner의 수동 구현 도구다. 현재 자동 호출·로그인 wrapper·새 MCP나 framework는 구성하지 않는다. 각 도구에 별도 공통 규칙을 복제하지 않고 CLAUDE.md 등의 진입점과 task 계약으로 연결한다.
+Antigravity는 Human Owner가 직접 실행하는 도구다. 현재 자동 호출·로그인 wrapper·새 MCP나 framework는 구성하지 않는다. 각 도구에 별도 공통 규칙을 복제하지 않고 CLAUDE.md 등의 진입점과 task 계약으로 연결한다.
 
 ## 증거와 한계
 
+- 2026-12-24에 `agy models`(1.6.3)에서 이 문서의 Gemini 모델 이름이 모두 나오는 것을 확인했다. Claude Code 2.1.355에서 `dosey_explore`와 `dosey_backend`를 메인 에이전트로 한 번씩 실행해 각각 `claude-opus-5-6`, `claude-sonnet-5-6`으로 동작하고 정본 TOML을 읽는 것을 확인했다. 나머지 8개 역할, 하위 에이전트로 부른 실행과 `effort` 적용은 확인하지 않았다. Antigravity 연결 파일은 필드만 공식 문서와 대조했고, `agy agents` 목록에는 나오지 않아 로딩은 미확인이다.
 - 이전 문서의 2026-09-24 CLI 0.156.1 환경에서 dosey_explore를 실행해 Luna/low를 관찰한 기록은 과거 증거다. 새 다섯 역할의 현재 실행 검증으로 재사용하지 않는다.
 - 이번 작업에서 설치 CLI는 Codex 0.163.0, Claude Code 2.1.301로 확인했다. 버전 정보는 실제 모델 실행이나 권한 검증을 대신하지 않는다.
 - `codex debug prompt-input`에서 새 다섯 이름이 모두 발견됨을 확인했다(모델 추론 없음). TOML 10개 구문·이름/경로 참조와 main 설정 보존을 확인했다. 이 결과는 각 역할의 실제 모델 실행이나 병렬 구현 품질을 검증한 것이 아니다.
@@ -62,4 +80,6 @@ Antigravity는 Human Owner의 수동 구현 도구다. 현재 자동 호출·로
 
 - [공식 Codex subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents)
 - [공식 Claude CLI](https://code.claude.com/docs/en/cli-reference)
+- [공식 Claude Code subagents](https://code.claude.com/docs/en/sub-agents)
+- [공식 Antigravity subagents](https://antigravity.google/docs/subagents/)
 - [PRD](../../PRD.md): 개인 프로젝트 목표; 새 역할 추가 자체를 포트폴리오 성과로 취급하지 않는다.
