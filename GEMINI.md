@@ -4,7 +4,7 @@ Follow `AGENTS.md` as the repository authority, and read `SECURITY.md`, `docs/pr
 
 ## Role-based model routing
 
-Use the Dosey subagents in `.agents/agents/`; each reads its role from `.codex/agents/*.toml` and sets a fallback model tier. The Human Owner requests the specific models below: when spawning `/teamwork` workers or subagents for Dosey tasks, always set `model` to the listed model name (`agy` 1.6.2 or later), and use the tier only when a name cannot be set. The routing basis is `docs/ai/model-routing.md`:
+Use the Dosey subagents in `.agents/agents/`; each reads its role from `.codex/agents/*.toml` and sets a fallback model tier. The Human Owner requests the specific models below: when spawning `/teamwork` workers or subagents for Dosey tasks, always set the model explicitly (`agy` 1.6.2 or later), and use the tier only when a name cannot be set. The IDs below are for `agy --model`. The `Model` argument of `invoke_subagent` rejects them and takes the display name instead, for example `Gemini Neon (Medium)` for `gemini-4-neon-medium`; the full mapping is in `docs/ai/model-routing.md`. The routing basis is `docs/ai/model-routing.md`:
 
 - **Main Coordinator (Integrator)**: `gemini-4-neon-medium` (or `Orchestrator (Neon)`) for routine work; escalate to `gemini-4-carbon-medium` / `Orchestrator (Carbon)` for large architecture design, `/goal` long-horizon runs, or multi-domain `/teamwork` swarms
 - **Explore / Writer (`dosey_explore`, `dosey_writer`)**: Gemini 4 Neon (`gemini-4-neon-low` / `gemini-4-neon-medium`, or `inherit` subagent tier)

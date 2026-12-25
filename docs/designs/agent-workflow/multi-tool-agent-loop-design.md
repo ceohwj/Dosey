@@ -276,7 +276,7 @@ python3 scripts/agent_workflow.py release --task TASK_ID --claim "$CLAIM" --root
 | claim 남음, in-flight 아님, 상한 미만 | 지원 | 승인 후 기존 claim으로 checkpoint하고 교체 |
 | claim 남음, `operation_in_flight=true`, 사용량이 숫자 | 지원 | 위 1~7번 |
 | claim 있음, `task.json` 없음 | 지원. `discover`에는 나타나지 않고 `restore`는 실패 | 승인된 작업 명세가 있으면 기존 claim으로 revision 0에서 생성. 없으면 멈춤 |
-| 상한 도달, claim 남음 | checkpoint는 가능, 새 claim은 거부 | claim 유지. 마지막 검토 확인과 완료 기록만 남았다면 승인받은 새 총괄이 기존 claim으로 저장하고 끝낸다. 새 회차가 필요하면 Owner가 새 상한을 승인하고 전후 값을 `handoffs`에 기록한 뒤 7번으로 claim을 교체한다 |
+| 상한 도달, claim 남음 | checkpoint는 가능, 새 claim은 거부 | claim 유지. 마지막 검토 확인과 완료 기록만 남았다면 승인받은 새 총괄이 기존 claim으로 `phase=complete`를 checkpoint한 뒤 반납한다. 더 진행해야 하면 Owner가 새 상한을 승인한다. 도달한 `max_cycles`나 `max_active_seconds`를 승인된 값으로 올리고 전후 값을 `handoffs`에 적어 기존 claim으로 checkpoint한 다음, 7번으로 claim을 교체한다 |
 | 사용량 `null`, claim 남음 | **미지원**: `null`에서 숫자로 바꿀 수 없음 | claim을 유지하고 `phase=blocked`와 이유만 저장. 작업 중단 |
 | claim 없음, in-flight·`null`·상한 도달 중 하나 | **미지원**: claim이 거부됨 | 기록 밖의 보고로 남기고 중단. `task.json`을 직접 고치지 않음 |
 | 숫자 사용량을 줄이거나 0으로 초기화 | 거부 | 금지 |
@@ -304,7 +304,7 @@ python3 scripts/agent_workflow.py release --task TASK_ID --claim "$CLAIM" --root
 |---|---|---|---|
 | Codex 또는 안티그래비티 | Claude Code | `scripts/claude_review.py` | 현재 지원 |
 | Claude Code | Codex | 아래 `codex exec` 명령 | 옵션 존재만 확인, 모델 실행은 미확인 |
-| Claude Code, Codex 토큰 없음 | 안티그래비티 | 총괄이 `agy -p`로 호출하고 보고서를 저장 | 읽기 전용 응답 확인, packet 검토는 미확인 |
+| Claude Code, Codex 토큰 없음 | 안티그래비티 | 총괄이 `agy -p`로 호출하고 보고서를 저장 | 저장소 폴더를 읽는 전체 검토와 보고서 추출 확인(2026-12-25) |
 
 `--dry-run`은 Claude를 호출하지 않고 검토 자료만 만든다. 출력의 `output` 폴더에 있는 `packet.json`을 다른 도구의 검토에도 쓸 수 있다. `BASE_REF`는 `task.json`의 `base_revision`이다.
 
@@ -315,14 +315,12 @@ python3 scripts/claude_review.py --base BASE_REF --working-tree --file FILE --dr
 Codex가 검토할 때의 명령은 다음과 같다. `RUN_ID`는 위 출력 폴더 이름이다.
 
 ```bash
-codex exec -m gpt-6.3-astra -c model_reasoning_effort=high --sandbox read-only --cd "$PWD" -o outputs/claude-reviews/RUN_ID/report-codex.json "outputs/claude-reviews/RUN_ID/packet.json만 검토하고 summary와 findings를 가진 JSON만 출력한다. findings 항목은 severity(BLOCKING|HIGH|MEDIUM|LOW), file, line, message, recommendation을 가진다." < /dev/null
+codex exec -m gpt-6.3-astra -c model_reasoning_effort=high --sandbox read-only --ignore-user-config --cd "$PWD" -o outputs/claude-reviews/RUN_ID/report-codex.json "outputs/claude-reviews/RUN_ID/packet.json만 검토하고 summary와 findings를 가진 JSON만 출력한다. findings 항목은 severity(BLOCKING|HIGH|MEDIUM|LOW), file, line, message, recommendation을 가진다." < /dev/null
 ```
 
-안티그래비티는 총괄이 아래 명령으로 호출한다. `PROMPT`에는 위 Codex 명령과 같은 검토 지시를 넣는다. 기본 모드가 `auto`일 수 있으므로 `--mode`를 항상 적는다. `plan`은 OS 수준의 읽기 전용 보장이 아니므로 검토 전후 `git status --short`와 파일 hash를 비교한다.
+안티그래비티를 호출하고 응답에서 보고서를 꺼내는 명령은 [workflow의 교차 도구 최종 검토](../../ai/workflow.md#교차-도구-최종-검토)에 있다. 기본 모드가 `auto`일 수 있으므로 `--mode`를 항상 적는다. `plan`은 OS 수준의 읽기 전용 보장이 아니므로 검토 전후 `git status --short`와 파일 hash를 비교한다.
 
-```bash
-agy -p "PROMPT" --model gemini-4-neon-high --sandbox --mode=plan --output-format json --print-timeout 20m < /dev/null
-```
+Codex와 안티그래비티는 `claude_review.py`와 달리 packet 밖의 파일도 읽을 수 있다. 호출 전에 worktree에 `.env`, 비밀값, 환자 자료가 없는지 확인한다.
 
 보고서는 `outputs/claude-reviews/RUN_ID/` 안에 둔다. `outputs/`의 다른 위치는 `prepare-repair`가 거부한다. 필요한 항목은 `severity`, `file`, `line`, `message`다. 형식이 틀리면 검토 실패로 처리한다.
 

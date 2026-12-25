@@ -41,15 +41,27 @@ Claude Code는 GPT 모델을 실행하지 않으므로 같은 급의 Claude 모�
 
 ## Antigravity 역할별 모델 배분
 
-Antigravity는 이 문서의 기준에 따라 `/teamwork` 워커의 `model` 핀과 `invoke_subagent` 모델을 역할별로 배정한다. 총괄은 역할을 부를 때 `invoke_subagent`의 `model`에 아래 표의 모델 이름을 명시한다. 모델 이름에 추론 수준이 들어 있다. 이 방식은 `agy` 1.6.2 이상, 개인 Google 계정, Gemini로 실행한 총괄에서만 지원한다. `.agents/agents/*.md`의 `model`은 문서상 `inherit`, `flash`, `pro`만 받으므로 이름을 지정하지 못할 때 쓰는 예비 등급이다. 예비 등급으로 실행하면 표의 모델과 추론 수준이 보장되지 않으므로 결과에 실제 모델을 기록한다. 총괄은 `gemini-4-neon-medium`으로 시작한다. 공식 문서상 [신뢰하지 않은 폴더](https://antigravity.google/docs/workspace-trust/)에서는 프로젝트 역할을 불러오지 않는다. Human Owner가 폴더 신뢰를 결정하고, 시작 후 `/agents`에서 `dosey_*`가 보이는지 확인한다. 보이지 않으면 [역할 전달](workflow.md#역할-전달)의 문장을 쓴다. 기본 모델은 Codex의 `gpt-6.2-sol`에 대응하는 Neon이고 추론 수준도 Codex와 같은 값을 쓴다. Codex의 `gpt-6.3-astra`에 대응하는 Carbon은 고위험 검토와 대형 설계·지휘에, Helium은 아래 예비 모델로만 쓴다.
+Antigravity는 이 문서의 기준에 따라 `/teamwork` 워커의 `model` 핀과 `invoke_subagent` 모델을 역할별로 배정한다. 아래 표의 모델 ID는 `agy --model`에 쓰는 값이다. 총괄이 `invoke_subagent`로 역할을 부를 때는 `Model` 인자에 모델 ID가 아니라 **표시 이름**을 넣는다. 모델 ID를 넣으면 호출이 거부된다. 두 이름의 대응은 역할 표 아래에 있다. 이름에 추론 수준이 들어 있다. 이 방식은 `agy` 1.6.2 이상, 개인 Google 계정, Gemini로 실행한 총괄에서만 지원한다. `.agents/agents/*.md`의 `model`은 문서상 `inherit`, `flash`, `pro`만 받으므로 이름을 지정하지 못할 때 쓰는 예비 등급이다. 예비 등급으로 실행하면 표의 모델과 추론 수준이 보장되지 않으므로 결과에 실제 모델을 기록한다. 총괄은 `gemini-4-neon-medium`으로 시작한다. 공식 문서상 [신뢰하지 않은 폴더](https://antigravity.google/docs/workspace-trust/)에서는 프로젝트 역할을 불러오지 않는다. Human Owner가 폴더 신뢰를 결정하고, 시작 후 `/agents`에서 `dosey_*`가 보이는지 확인한다. 보이지 않으면 [역할 전달](workflow.md#역할-전달)의 문장을 쓴다. 기본 모델은 Codex의 `gpt-6.2-sol`에 대응하는 Neon이고 추론 수준도 Codex와 같은 값을 쓴다. Codex의 `gpt-6.3-astra`에 대응하는 Carbon은 고위험 검토와 대형 설계·지휘에, Helium은 아래 예비 모델로만 쓴다.
 
-| 역할 그룹 | 해당 역할 | 모델 (`invoke_subagent`, `/teamwork`) | 예비 등급 | 작업 |
+| 역할 그룹 | 해당 역할 | 모델 ID | 예비 등급 | 작업 |
 |---|---|---|---|---|
 | **탐색** | `dosey_explore` | `gemini-4-neon-low` | `inherit` | bounded 조사 (read-only, 초고속) |
 | **문서** | `dosey_writer` | `gemini-4-neon-medium` | `inherit` | 확정 사실 문서화 |
 | **구현** | `dosey_executor`, `dosey_frontend`, `dosey_backend`, `dosey_llm`, `dosey_ocr`, `dosey_rag` | `gemini-4-neon-medium` | `inherit` | 일상 도메인·혼합 구현 (다중 파일 난제만 `neon-high` 승격) |
 | **통합 검증** | `dosey_integration_verifier` | `gemini-4-neon-medium` | `inherit` | 계층 간 독립 검증 (read-only) |
 | **내부 리뷰** | `dosey_reviewer` | `gemini-4-neon-high` (고위험 변경은 `gemini-4-carbon-high`) | `pro` | 일반 변경 내부 검토(`neon-high`), 보안·인증·의료 안전·공유 계약·DB 마이그레이션 감사(`carbon-high`) |
+
+| 모델 ID (`agy --model`) | 표시 이름 (`invoke_subagent`의 `Model`) |
+|---|---|
+| `gemini-4-neon-low` | `Gemini Neon (Low)` |
+| `gemini-4-neon-medium` | `Gemini Neon (Medium)` |
+| `gemini-4-neon-high` | `Gemini Neon (High)` |
+| `gemini-4-carbon-medium` | `Gemini Carbon (Medium)` |
+| `gemini-4-carbon-high` | `Gemini Carbon (High)` |
+| `gemini-helium-low` | `Gemini Helium (Low)` |
+| `gemini-helium-medium` | `Gemini Helium (Medium)` |
+
+`/teamwork`의 `model` 핀이 어느 이름을 받는지는 확인하지 않았다. 거부되면 다른 쪽 이름을 쓴다.
 
 - 메인 코디네이터(Integrator)는 일상 개발·소규모 병렬 작업에서는 `gemini-4-neon-medium`(또는 `Orchestrator (Neon)`)을 기본으로 사용하고, 대형 아키텍처 설계·`/goal` 장기 자율 완주·다중 도메인 대규모 `/teamwork` 지휘에서만 `gemini-4-carbon-medium` / `Orchestrator (Carbon)`으로 승격하는 샌드위치 전략(설계·지휘 Carbon -> 구현 Neon -> 고위험 감사 Carbon)을 사용한다.
 - `Carbon`은 공유 쿼터 소모와 응답 지연이 크므로 상시 고정하지 않고 고난도·고위험 지점에만 선택적으로 투입한다.
@@ -87,7 +99,7 @@ Claude Code는 Codex 내부 역할의 model로 등록하지 않았다. Claude Co
 
 ## 증거와 한계
 
-- 2026-12-24에 `agy models`(1.6.3)에서 이 문서의 Gemini 모델 이름이 모두 나오는 것을 확인했다. 하위 에이전트의 모델 이름 지정은 [1.6.2 변경 기록](https://antigravity.google/docs/changelog/)과 설치된 1.6.4의 도구 설명에서 확인했고 실행하지는 않았다. Claude Code 2.1.355에서 `dosey_explore`와 `dosey_backend`를 메인 에이전트와 하위 에이전트로 한 번씩 실행해 각각 Opus 5.6, Sonnet 5.6으로 동작하고 정본 TOML을 읽는 것을 확인했다. 이후 구현 역할을 Opus 5.6으로 바꾸고 `dosey_backend`를 메인 에이전트로 다시 실행해 `claude-opus-5-6`을 확인했다. Codex CLI에서는 `gpt-6.3-astra`/`high`와 `gpt-6.2-sol`/`medium` 설정이 적용되는 것까지 확인했으나 사용량 한도로 응답 생성은 확인하지 못했다. 예비 모델 중 `claude-sonnet-5-6`은 `dosey_backend`에 지정해 실행을 확인했다. `claude-fable-5-2`는 추가 크레딧이 필요하다는 오류로 실행하지 못했고, Helium과 Carbon은 모델 목록에서만 확인했다. Antigravity는 `gemini-4-neon-high`를 지정한 `plan` 모드의 비대화형 호출로 응답을 확인했다. 나머지 8개 역할의 실행과 `effort` 적용은 확인하지 않았다. Antigravity 연결 파일은 필드만 공식 문서와 대조했고, `agy agents` 목록에는 나오지 않아 로딩은 미확인이다.
+- 2026-12-24에 `agy models`(1.6.3)에서 이 문서의 Gemini 모델 이름이 모두 나오는 것을 확인했다. 하위 에이전트의 모델 이름 지정은 [1.6.2 변경 기록](https://antigravity.google/docs/changelog/)에서 확인했다. 2026-12-25에 1.6.4에서 `invoke_subagent`를 실행해 `gemini-4-neon-low`는 거부되고 `Gemini Neon (Low)`는 응답하는 것을 확인했다. `dosey_*` 역할로 실행한 것은 아니다. Claude Code 2.1.355에서 `dosey_explore`와 `dosey_backend`를 메인 에이전트와 하위 에이전트로 한 번씩 실행해 각각 Opus 5.6, Sonnet 5.6으로 동작하고 정본 TOML을 읽는 것을 확인했다. 이후 구현 역할을 Opus 5.6으로 바꾸고 `dosey_backend`를 메인 에이전트로 다시 실행해 `claude-opus-5-6`을 확인했다. Codex CLI에서는 `gpt-6.3-astra`/`high`와 `gpt-6.2-sol`/`medium` 설정이 적용되는 것까지 확인했으나 사용량 한도로 응답 생성은 확인하지 못했다. 예비 모델 중 `claude-sonnet-5-6`은 `dosey_backend`에 지정해 실행을 확인했다. `claude-fable-5-2`는 추가 크레딧이 필요하다는 오류로 실행하지 못했고, Helium은 모델 목록에서만 확인했다. `gemini-4-carbon-high`는 2026-12-25에 검토 실행으로 응답을 확인했다. Antigravity는 `gemini-4-neon-high`를 지정한 `plan` 모드의 비대화형 호출로 응답을 확인했다. 나머지 8개 역할의 실행과 `effort` 적용은 확인하지 않았다. Antigravity 연결 파일은 필드만 공식 문서와 대조했고, `agy agents` 목록에는 나오지 않아 로딩은 미확인이다.
 - 이전 문서의 2026-09-24 CLI 0.156.1 환경에서 dosey_explore를 실행해 Luna/low를 관찰한 기록은 과거 증거다. 새 다섯 역할의 현재 실행 검증으로 재사용하지 않는다.
 - 2026-11-18 기록에서 설치 CLI는 Codex 0.163.0, Claude Code 2.1.301이었다. 버전 정보는 실제 모델 실행이나 권한 검증을 대신하지 않는다.
 - `codex debug prompt-input`에서 새 다섯 이름이 모두 발견됨을 확인했다(모델 추론 없음). TOML 10개 구문·이름/경로 참조와 main 설정 보존을 확인했다. 이 결과는 각 역할의 실제 모델 실행이나 병렬 구현 품질을 검증한 것이 아니다.
