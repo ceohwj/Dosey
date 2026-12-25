@@ -266,7 +266,7 @@ python3 scripts/agent_workflow.py release --task TASK_ID --claim "$CLAIM" --root
 3. **읽기 전용 대조**: `restore`, `git status --short`, `git diff`, HEAD를 기록과 비교한다. in-flight, `null`, 상한 도달 상태에서는 파일이 같아도 `verification`이 `UNKNOWN`이므로, 이 값만으로 파일이 바뀌었다고 판단하지 않는다. 변경 파일을 `allowed_files` 안, 밖, 출처 불명으로 나눈다. 밖이거나 출처 불명인 변경은 수정하거나 되돌리지 않고 Owner에게 묻는다.
 4. **사용량 확정**: 기록된 값보다 줄이지 않는다. 진행 중이던 회차는 이미 소비한 것으로 둔다. 시간은 마지막 checkpoint(`task.json` 수정 시각)부터 **이전 도구가 멈춘 시각**까지만 더한다. 멈춘 시각은 Owner가 확인한 종료 시각, 세션 기록의 마지막 시각, 변경 파일의 마지막 수정 시각 중 확인된 가장 늦은 값을 쓴다. 이전 도구를 열어 둔 채 승인을 기다린 시간은 포함하고, 멈춘 뒤 인계를 기다린 시간은 더하지 않는다. 근거가 없으면 `BLOCKED`로 멈춘다.
 5. **테스트 재실행**: 현재 파일에서 `required_tests`를 다시 실행한다. 이전 도구의 통과 기록은 참고만 한다.
-6. **기록 정리**: 승인받은 기존 claim으로 `operation_in_flight=false`와 `handoffs`를 checkpoint한다. 명령은 3.4절의 `CLAIM=`과 `checkpoint`까지만 쓰고 `release`는 실행하지 않는다.
+6. **기록 정리**: 저장하기 전에 4번에서 확정한 사용량이 상한에 도달했는지, `null`인지 확인한다. 해당하면 아래 표의 처리를 이 저장에 함께 반영한다. 그다음 승인받은 기존 claim으로 `operation_in_flight=false`와 `handoffs`를 checkpoint한다. 명령은 3.4절의 `CLAIM=`과 `checkpoint`까지만 쓰고 `release`는 실행하지 않는다.
 7. **claim 교체**: 기존 claim을 반납하고 바로 새로 획득한다. 새 토큰이 발급되어 이전 도구가 돌아와도 저장할 수 없다. 이전 도구의 일반 파일 수정까지 막지는 못하므로 2번 확인이 필요하다.
 
 7번은 6번에서 저장한 기록이 `operation_in_flight=false`이고 `cycles_used`와 `active_seconds`가 모두 숫자이며 각각 상한 미만일 때만 한다. 그렇지 않으면 claim을 유지한 채 아래 표를 따른다.
@@ -320,7 +320,7 @@ codex exec -m gpt-6.3-astra -c model_reasoning_effort=high --sandbox read-only -
 
 안티그래비티를 호출하고 응답에서 보고서를 꺼내는 명령은 [workflow의 교차 도구 최종 검토](../../ai/workflow.md#교차-도구-최종-검토)에 있다. 기본 모드가 `auto`일 수 있으므로 `--mode`를 항상 적는다. `plan`은 OS 수준의 읽기 전용 보장이 아니므로 검토 전후 `git status --short`와 파일 hash를 비교한다.
 
-Codex와 안티그래비티는 `claude_review.py`와 달리 packet 밖의 파일도 읽을 수 있다. 호출 전에 worktree에 `.env`, 비밀값, 환자 자료가 없는지 확인한다. 안티그래비티에는 workflow의 읽기 거부 설정을 넣어 홈 폴더의 다른 곳을 읽지 못하게 한다. Codex에서 같은 차단이 되는지는 미확인이다.
+Codex와 안티그래비티는 `claude_review.py`와 달리 packet 밖의 파일도 읽을 수 있다. 호출 전에 worktree에 `.env`, 비밀값, 환자 자료가 없는지 확인한다. 안티그래비티에는 workflow의 거부 설정을 넣어 홈 폴더의 다른 곳을 읽거나 쓰지 못하게 한다. Codex에서 같은 차단이 되는지는 미확인이므로, 홈 폴더의 다른 곳에 비밀값이 있으면 Owner의 확인을 받고 호출한다.
 
 보고서는 `outputs/claude-reviews/RUN_ID/` 안에 둔다. `outputs/`의 다른 위치는 `prepare-repair`가 거부한다. 필요한 항목은 `severity`, `file`, `line`, `message`다. 형식이 틀리면 검토 실패로 처리한다.
 
