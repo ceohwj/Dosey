@@ -117,7 +117,7 @@ python3 scripts/agent_workflow.py claim --task TASK_ID --root "$PWD" > /dev/null
 3. `restore`, `git status --short`, `git diff`, HEAD를 기록과 대조한다. in-flight, `null`, 상한 도달 상태의 `verification`은 파일이 같아도 `UNKNOWN`이다. `allowed_files` 밖이거나 출처를 모르는 변경은 고치거나 되돌리지 않고 Human Owner에게 묻는다.
 4. 사용량을 확정한다. 기록값보다 줄이지 않고 진행 중이던 회차는 소비한 것으로 둔다. 시간은 마지막 checkpoint(`task.json` 수정 시각)부터 이전 도구가 멈춘 시각까지만 더한다. 멈춘 시각은 Human Owner가 확인한 종료 시각, 세션 기록의 마지막 시각, 변경 파일의 마지막 수정 시각 중 확인된 가장 늦은 값이다. 이전 도구를 열어 둔 채 승인을 기다린 시간은 포함하고, 멈춘 뒤 인계를 기다린 시간은 더하지 않는다. 근거가 없으면 BLOCKED로 멈춘다.
 5. 현재 파일에서 `required_tests`를 다시 실행한다. 이전 도구의 통과 기록은 참고만 한다.
-6. 저장하기 전에 4번에서 확정한 사용량이 상한에 도달했는지, `null`인지 확인한다. 해당하면 아래 표의 처리를 이 저장에 함께 반영한다. 그다음 기존 claim으로 `operation_in_flight=false`와 `handoffs`를 checkpoint한다. 정상 인계의 `CLAIM=`과 `checkpoint` 명령까지만 실행하고 `release`는 실행하지 않는다.
+6. 저장하기 전에 사용량을 확인한다. `null`이면 `operation_in_flight`를 바꾸지 않고 기존 claim으로 `phase=blocked`와 이유만 checkpoint한 뒤 멈춘다. 이 경우 아래 저장과 7번을 하지 않는다. 숫자이고 상한에 도달했으면 아래 표의 처리를 이 저장에 함께 반영한다. 그다음 기존 claim으로 `operation_in_flight=false`와 `handoffs`를 checkpoint한다. 정상 인계의 `CLAIM=`과 `checkpoint` 명령까지만 실행하고 `release`는 실행하지 않는다.
 7. 저장된 기록에서 `operation_in_flight=false`이고 `cycles_used`와 `active_seconds`가 모두 숫자이며 각각 상한 미만이면 기존 claim을 release하고 바로 새로 획득한다. 이후 이전 토큰으로는 저장할 수 없지만 일반 파일 수정까지 막지는 못한다.
 
 | 상태 | 처리 |
@@ -137,17 +137,17 @@ python3 scripts/agent_workflow.py claim --task TASK_ID --root "$PWD" > /dev/null
 2. **작업 기록과 claim은 총괄만 다룬다.** 호출받은 도구는 claim, checkpoint, release, commit, push를 하지 않고 결과만 반환한다. 총괄은 호출 전에 `operation_in_flight=true`를 저장하고, 결과를 회수한 뒤 사용량과 함께 갱신한다. 회차는 구현과 수리를 맡길 때만 1 늘린다. 조사와 검토는 시간만 기록한다.
 3. **범위를 정해 맡긴다.** 구현은 `ALLOWED_FILES`를 배정하고 같은 파일의 다른 writer를 멈춘다. 검토와 조사는 읽기 전용으로 호출한다.
 4. **필요한 명령만 그 호출에 허용한다.** `--dangerously-skip-permissions`, `bypassPermissions`, `danger-full-access`처럼 권한이나 sandbox를 우회하는 옵션을 쓰지 않는다. 명령이 거부되면 권한을 넓히지 말고 Human Owner에게 명령과 이유를 알린다. Antigravity의 비대화형 실행에는 저장된 `settings.json`의 허용 규칙도 적용된다. 범위를 좁히려면 `--settings`로 그 실행에만 거부 규칙을 더하고, 훅이 명령 앞에 다른 이름을 붙이는 경우까지 실제로 막히는지 먼저 시험한다.
-5. **보낼 수 있는 자료만 있는 폴더에서 호출한다.** 호출받은 도구는 폴더의 파일을 읽어 외부 서비스로 보낼 수 있다. `.env`, 비밀값, 환자 자료가 있는 폴더에서는 호출하지 않는다. 현재 폴더 밖도 읽을 수 있으므로 Antigravity에는 아래 B의 거부 설정을 쓴다. Codex에서 같은 차단이 되는지는 확인하지 않았다. 홈 폴더의 다른 곳에 비밀값이 있으면 Human Owner의 확인을 받고 Codex를 호출한다.
+5. **보낼 수 있는 자료만 있는 폴더에서 호출한다.** 호출받은 도구는 폴더의 파일을 읽어 외부 서비스로 보낼 수 있다. `.env`, 비밀값, 환자 자료가 있는 폴더에서는 호출하지 않는다. 현재 폴더 밖도 읽을 수 있으므로 Antigravity에는 아래 B의 거부 설정을 쓴다. Codex는 2026-12-26 시험에서 `workspace-write`로 실행해도 작업 폴더 밖의 파일을 읽었다. 홈 폴더의 다른 곳에 비밀값이 있으면 Human Owner의 확인을 받고 Codex를 호출한다.
 6. **종료 코드만 믿지 않는다.** `agy`는 명령이 거부돼 빈 보고로 멈춰도 `SUCCESS`와 exit 0을 반환했다. 호출 전후의 `git status --short`와 파일 hash를 비교하고, 권한 거부, 허용 파일 밖의 변경, 테스트 결과를 총괄이 직접 확인한다.
 
 | 총괄 | 호출할 도구 | 명령 | 2026-12-24 확인 상태 |
 | --- | --- | --- | --- |
 | Codex | Claude Code | A | 미확인. 검토용 `claude_review.py`는 기존 지원 |
 | Codex | Antigravity | B | 미확인 |
-| Claude Code | Codex | C | 모델과 추론 수준 적용까지 확인. 사용량 한도로 응답은 미확인 |
+| Claude Code | Codex | C | 2026-12-26에 packet 검토와 시험 폴더의 작은 코드 구현 확인. 작업 폴더 바로 위 폴더에 쓰기는 거부됐고 읽기는 허용됨 |
 | Claude Code | Antigravity | B | 읽기 전용 응답과 문서 1개 편집 확인. 허용하지 않은 셸 명령은 자동 거부됨. 코드 구현은 미확인 |
 | Antigravity | Claude Code | A | 미확인. sandbox의 네트워크 제한 때문에 추가 승인이 필요할 수 있음 |
-| Antigravity | Codex | C | 미확인. 위와 같음 |
+| Antigravity | Codex | C | 이 조합은 미확인. 바로 위 행과 같은 승인이 필요할 수 있음 |
 
 Codex가 총괄일 때도 sandbox의 네트워크 설정에 따라 승인이 필요할 수 있다. 명령은 작업할 worktree 루트에서 실행한다. `PROMPT`에는 [역할 전달](#역할-전달) 문장, 작업 명세, "다른 에이전트 CLI, claim, commit, push를 실행하지 않는다"를 넣는다. 역할, 모델, 추론 수준은 [모델 배분](model-routing.md)에 맞춰 바꾼다.
 
@@ -212,9 +212,9 @@ codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium --sandbox workspace-w
 | Codex, Antigravity | 아래 Claude Code CLI 검토 |
 | Claude Code | Codex의 읽기 전용 실행. Codex를 쓸 수 없으면 총괄이 Antigravity를 아래 명령으로 호출 |
 
-Claude Code가 구현한 변경은 `claude_review.py --dry-run`으로 packet만 만든다(Claude 호출 없음). 출력 폴더 이름을 `RUN_ID`에 넣어 Codex를 실행한다. 모델과 추론 수준은 `dosey_reviewer`와 같다. 추론 수준을 정하는 전용 옵션이 없어 폐기 예정으로 표시된 `-c`를 쓴다. 이 Codex 명령은 옵션이 있는 것만 확인했고 모델 실행은 확인하지 않았다.
+Claude Code가 구현한 변경은 `claude_review.py --dry-run`으로 packet만 만든다(Claude 호출 없음). 출력 폴더 이름을 `RUN_ID`에 넣어 Codex를 실행한다. 모델과 추론 수준은 `dosey_reviewer`와 같다. 추론 수준을 정하는 전용 옵션이 없어 폐기 예정으로 표시된 `-c`를 쓴다. 이 Codex 명령은 2026-12-26에 실행해 형식에 맞는 보고서가 저장되는 것을 확인했다.
 
-아래 절의 파일 선택과 승인 조건은 어느 도구로 보내든 똑같이 적용한다. **다만 읽을 수 있는 범위는 다르다.** `claude_review.py`는 도구를 끄고 packet만 전달하지만, Codex와 Antigravity는 packet 밖의 파일도 읽을 수 있다. 2026-12-25 시험에서 Antigravity는 빈 임시 폴더에서 실행해도 폴더 밖의 파일을 읽었다. [거부 설정](#총괄의-다른-도구-cli-호출)을 넣으면 다른 프로젝트 폴더의 읽기가 거부됐다. Codex에서는 같은 차단을 확인하지 않았으므로 위 호출 규칙 5번을 따른다. `packet.json만 검토한다`는 문장은 지시일 뿐 격리가 아니다. 그래서 호출 전에 worktree 루트에서 다음을 실행해 출력이 없는지 확인하고, 비밀값이나 환자 자료가 든 다른 파일도 없는지 확인한다. 하나라도 있으면 호출하지 않는다.
+아래 절의 파일 선택과 승인 조건은 어느 도구로 보내든 똑같이 적용한다. **다만 읽을 수 있는 범위는 다르다.** `claude_review.py`는 도구를 끄고 packet만 전달하지만, Codex와 Antigravity는 packet 밖의 파일도 읽을 수 있다. 2026-12-25 시험에서 Antigravity는 빈 임시 폴더에서 실행해도 폴더 밖의 파일을 읽었다. [거부 설정](#총괄의-다른-도구-cli-호출)을 넣으면 다른 프로젝트 폴더의 읽기가 거부됐다. Codex의 sandbox는 작업 폴더 밖의 읽기를 막지 않았으므로 위 호출 규칙 5번을 따른다. `packet.json만 검토한다`는 문장은 지시일 뿐 격리가 아니다. 그래서 호출 전에 worktree 루트에서 다음을 실행해 출력이 없는지 확인하고, 비밀값이나 환자 자료가 든 다른 파일도 없는지 확인한다. 하나라도 있으면 호출하지 않는다.
 
 ```bash
 find . -name '.env*' -not -name '*.example' -not -path './.git/*' -not -path '*/node_modules/*'
@@ -238,7 +238,8 @@ import json, sys
 from pathlib import Path
 sys.path.insert(0, "scripts")
 import agent_workflow
-run, root, result, violations = Path(sys.argv[1]), Path.cwd().resolve(), {}, []
+run, root, result, violations, packet_read = Path(sys.argv[1]), Path.cwd().resolve(), {}, [], False
+packet = (run / "packet.json").resolve()
 for line in (run / "response-antigravity.jsonl").read_text().splitlines():
     event = json.loads(line)
     step = event.get("step_update", {})
@@ -246,13 +247,17 @@ for line in (run / "response-antigravity.jsonl").read_text().splitlines():
         tool = step.get("tool_info", {})
         name, path = tool.get("name"), (tool.get("parameters") or {}).get("Path")
         print(step["state"], name, path)
-        inside = path and (root / path).resolve().is_relative_to(root)
-        if step["state"] == "DONE" and (name != "read_file" or not inside):
-            violations.append(f"{name} {path}")
+        if step["state"] == "DONE":
+            if name == "read_file" and path and (root / path).resolve() == packet:
+                packet_read = True
+            else:
+                violations.append(f"{name} {path}")
     if event.get("event") == "result":
         result = event["result"]
 if violations:
-    raise SystemExit(f"검토 실패: 허용하지 않은 도구나 worktree 밖 읽기: {violations}")
+    raise SystemExit(f"검토 실패: packet.json 읽기 외의 도구 사용: {violations}")
+if not packet_read:
+    raise SystemExit("검토 실패: packet.json을 읽은 기록이 없다")
 report = result.get("structured_output")
 if result.get("status") != "SUCCESS" or not isinstance(report, dict) or not str(report.get("summary") or "").strip():
     raise SystemExit("검토 실패: 보고서가 없거나 비어 있다")
@@ -261,7 +266,7 @@ agent_workflow._validate_review_report(report)
 E
 ```
 
-뒷부분은 읽은 파일을 화면에 보여 주고, 보고서 형식을 검사한 뒤 `report-antigravity.json`으로 저장한다. 오류로 끝나면 검토 실패이며 보고서를 저장하지 않는다. worktree 밖의 파일을 읽었거나 읽기 외의 도구를 실행한 기록이 있어도 실패로 끝난다. 이때는 Human Owner에게 알린다. `prepare-repair`에는 저장한 보고서를 넣는다.
+뒷부분은 읽은 파일을 화면에 보여 주고, 보고서 형식을 검사한 뒤 `report-antigravity.json`으로 저장한다. 오류로 끝나면 검토 실패이며 보고서를 저장하지 않는다. `packet.json`이 아닌 파일을 읽었거나 읽기 외의 도구를 실행한 기록이 있어도, `packet.json`을 읽은 기록이 없어도 실패로 끝난다. 이때는 Human Owner에게 알린다. `prepare-repair`에는 저장한 보고서를 넣는다.
 
 - 보고서는 `outputs/claude-reviews/RUN_ID/` 안에 둔다. `prepare-repair`는 `outputs/`의 다른 위치를 거부한다. JSON 형식이 틀리면 검토 실패다. 검토 전후의 `git status --short`와 파일 hash가 다르면 결과를 쓰지 않는다.
 - `prepare-repair`의 `re_review_argv`는 항상 `claude_review.py`와 `--dry-run`이다. 실제 Claude 검토 때는 `--dry-run`을 빼고, Claude Code가 구현했으면 위 방법으로 재검토한다.
