@@ -140,12 +140,12 @@ python3 scripts/agent_workflow.py claim --task TASK_ID --root "$PWD" > /dev/null
 5. **보낼 수 있는 자료만 있는 폴더에서 호출한다.** 호출받은 도구는 폴더의 파일을 읽어 외부 서비스로 보낼 수 있다. `.env`, 비밀값, 환자 자료가 있는 폴더에서는 호출하지 않는다. 현재 폴더 밖도 읽을 수 있으므로 Antigravity에는 아래 B의 거부 설정을 쓴다. Codex는 2026-12-26 시험에서 `workspace-write`로 실행해도 작업 폴더 밖의 파일을 읽었다. 홈 폴더의 다른 곳에 비밀값이 있으면 Human Owner의 확인을 받고 Codex를 호출한다.
 6. **종료 코드만 믿지 않는다.** `agy`는 명령이 거부돼 빈 보고로 멈춰도 `SUCCESS`와 exit 0을 반환했다. 호출 전후의 `git status --short`와 파일 hash를 비교하고, 권한 거부, 허용 파일 밖의 변경, 테스트 결과를 총괄이 직접 확인한다.
 
-| 총괄 | 호출할 도구 | 명령 | 2026-12-24 확인 상태 |
+| 총괄 | 호출할 도구 | 명령 | 확인 상태 |
 | --- | --- | --- | --- |
 | Codex | Claude Code | A | 미확인. 검토용 `claude_review.py`는 기존 지원 |
 | Codex | Antigravity | B | 미확인 |
 | Claude Code | Codex | C | 2026-12-26에 packet 검토와 시험 폴더의 작은 코드 구현 확인. 작업 폴더 바로 위 폴더에 쓰기는 거부됐고 읽기는 허용됨 |
-| Claude Code | Antigravity | B | 읽기 전용 응답과 문서 1개 편집 확인. 허용하지 않은 셸 명령은 자동 거부됨. 코드 구현은 미확인 |
+| Claude Code | Antigravity | B | 2026-12-24~25에 읽기 전용 응답과 문서 1개 편집 확인. 허용하지 않은 셸 명령은 자동 거부됨. 코드 구현은 미확인 |
 | Antigravity | Claude Code | A | 미확인. sandbox의 네트워크 제한 때문에 추가 승인이 필요할 수 있음 |
 | Antigravity | Codex | C | 이 조합은 미확인. 바로 위 행과 같은 승인이 필요할 수 있음 |
 
@@ -245,8 +245,9 @@ for line in (run / "response-antigravity.jsonl").read_text().splitlines():
     step = event.get("step_update", {})
     if step.get("step_type") == "tool" and step.get("state") != "ACTIVE":
         tool = step.get("tool_info", {})
-        name, path = tool.get("name"), (tool.get("parameters") or {}).get("Path")
-        print(step["state"], name, path)
+        params = tool.get("parameters") or {}
+        name, path = tool.get("name"), params.get("Path")
+        print(step["state"], name, path, "시작 바이트:", params.get("ByteOffset", 0), "결과:", tool.get("output"))
         if step["state"] == "DONE":
             if name == "read_file" and path and (root / path).resolve() == packet:
                 packet_read = True
@@ -263,10 +264,18 @@ if result.get("status") != "SUCCESS" or not isinstance(report, dict) or not str(
     raise SystemExit("검토 실패: 보고서가 없거나 비어 있다")
 agent_workflow._validate_review_report(report)
 (run / "report-antigravity.json").write_text(json.dumps(report, ensure_ascii=False, indent=2))
+print("packet.json 크기:", packet.stat().st_size, "바이트. 끝까지 읽었는지 확인한 뒤 보고서를 쓴다")
 E
 ```
 
-뒷부분은 읽은 파일을 화면에 보여 주고, 보고서 형식을 검사한 뒤 `report-antigravity.json`으로 저장한다. 오류로 끝나면 검토 실패이며 보고서를 저장하지 않는다. `packet.json`이 아닌 파일을 읽었거나 읽기 외의 도구를 실행한 기록이 있어도, `packet.json`을 읽은 기록이 없어도 실패로 끝난다. 이때는 Human Owner에게 알린다. `prepare-repair`에는 저장한 보고서를 넣는다.
+뒷부분은 읽은 파일을 화면에 보여 주고, 보고서 형식을 검사한 뒤 `report-antigravity.json`으로 저장한다. 오류로 끝나면 검토 실패이며 보고서를 저장하지 않는다. `packet.json`이 아닌 파일을 읽었거나 읽기 외의 도구를 실행한 기록이 있어도, `packet.json`을 읽은 기록이 없어도 실패로 끝난다. 이때는 Human Owner에게 알린다.
+
+**보고서가 저장돼도 끝까지 읽었다는 뜻은 아니다.** 기록에는 읽기 시작한 위치와 파일 크기만 있고 끝난 위치가 없어 자동으로 확정하지 못한다. 총괄은 `DONE read_file` 줄의 시작 바이트를 작은 순서로 놓고 다음을 확인한다.
+
+1. 첫 읽기가 0에서 시작한다.
+2. 이웃한 시작 위치의 간격과 마지막 시작 위치에서 파일 끝까지의 거리가 모두 46,080바이트 이하다. 이 값은 2026-12-25 검토에서 79,405바이트 파일을 0과 46,080에서 나눠 읽은 기록에서 얻은 추정치이며 공식 한도가 아니다.
+
+하나라도 맞지 않거나 판단할 수 없으면 검토 실패로 보고 보고서를 쓰지 않는다. 확인을 마친 보고서만 `prepare-repair`에 넣고, 확인한 시작 위치와 파일 크기를 검토 결과와 함께 적는다.
 
 - 보고서는 `outputs/claude-reviews/RUN_ID/` 안에 둔다. `prepare-repair`는 `outputs/`의 다른 위치를 거부한다. JSON 형식이 틀리면 검토 실패다. 검토 전후의 `git status --short`와 파일 hash가 다르면 결과를 쓰지 않는다.
 - `prepare-repair`의 `re_review_argv`는 항상 `claude_review.py`와 `--dry-run`이다. 실제 Claude 검토 때는 `--dry-run`을 빼고, Claude Code가 구현했으면 위 방법으로 재검토한다.
