@@ -4,13 +4,14 @@ Follow `AGENTS.md` as the repository authority, and read `SECURITY.md`, `docs/pr
 
 ## Role-based model routing
 
-When spawning Antigravity `/teamwork` (Swarm) workers or subagents for Dosey tasks, apply the 3-tier Gemini 4 routing in `docs/ai/model-routing.md`:
+Use the Dosey subagents in `.agents/agents/`; each reads its role from `.codex/agents/*.toml` and sets a fallback model tier. The Human Owner requests the specific models below: when spawning `/teamwork` workers or subagents for Dosey tasks, always set the model explicitly (`agy` 1.6.2 or later), and use the tier only when a name cannot be set. The IDs below are for `agy --model`. The `Model` argument of `invoke_subagent` rejects them and takes the display name instead, for example `Gemini Neon (Medium)` for `gemini-4-neon-medium`; the full mapping is in `docs/ai/model-routing.md`. The routing basis is `docs/ai/model-routing.md`:
 
 - **Main Coordinator (Integrator)**: `gemini-4-neon-medium` (or `Orchestrator (Neon)`) for routine work; escalate to `gemini-4-carbon-medium` / `Orchestrator (Carbon)` for large architecture design, `/goal` long-horizon runs, or multi-domain `/teamwork` swarms
-- **Explore / Writer (`dosey_explore`, `dosey_writer`)**: Gemini 4 Hydrogen (`gemini-4-hydrogen-low` / `gemini-4-hydrogen-medium`, or `flash` subagent tier)
+- **Explore / Writer (`dosey_explore`, `dosey_writer`)**: Gemini 4 Neon (`gemini-4-neon-low` / `gemini-4-neon-medium`, or `inherit` subagent tier)
 - **Implementation lanes (`dosey_executor`, `dosey_frontend`, `dosey_backend`, `dosey_llm`, `dosey_ocr`, `dosey_rag`)**: Gemini 4 Neon (`gemini-4-neon-medium`, or `inherit` subagent tier; escalate to `gemini-4-neon-high` only for complex multi-file refactors/debugging)
-- **Integration Verification (`dosey_integration_verifier`)**: Gemini 4 Neon (`gemini-4-neon-high`, or `pro` subagent tier)
-- **Internal Review (`dosey_reviewer`)**: Gemini 4 Neon (`gemini-4-neon-high`, or `pro` subagent tier) for routine changes; escalate to Gemini 4 Carbon (`gemini-4-carbon-medium`, or `high` for critical audits) for security, auth, medical safety, shared contract, or DB migration reviews
+- **Integration Verification (`dosey_integration_verifier`)**: Gemini 4 Neon (`gemini-4-neon-medium`, or `inherit` subagent tier)
+- **Internal Review (`dosey_reviewer`)**: Gemini 4 Neon (`gemini-4-neon-high`, or `pro` subagent tier) for routine changes; escalate to Gemini 4 Carbon (`gemini-4-carbon-high`) for security, auth, medical safety, shared contract, or DB migration reviews
+- **Fallback models**: use these only after Human Owner confirmation, and record the actual model and reason in the result. If only Neon is temporarily unavailable, use Gemini Helium (`gemini-helium-low` / `gemini-helium-medium`) for explore, writer, and implementation lanes and Gemini 4 Carbon (`gemini-4-carbon-medium` / `gemini-4-carbon-high`) for verification and review. If neither Codex nor Claude Code can review, run the final review in a new session with `gemini-4-carbon-high`; this does not count as a cross-tool review. If the Gemini quota is exhausted, hand off to another tool instead of switching models. See `docs/ai/model-routing.md`
 
 Keep file ownership disjoint across concurrent workers, bound auto-repair loops (max 2–3 cycles), and stop for Human Owner decisions on shared contracts, DB migrations, privacy/medical safety, merge, or release.
 

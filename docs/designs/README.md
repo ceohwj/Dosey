@@ -26,6 +26,7 @@ cp docs/designs/_template/plan.md docs/designs/<도메인>/<기능>-plan.md
 | [`evaluation/`](evaluation/) | 평가·Metric·Dataset |
 | [`guide-chat/`](guide-chat/) | Guide·Chat 생성 및 Backend 연동 |
 | [`rag/`](rag/) | Source·검색·식별·인덱스 |
+| [`agent-workflow/`](agent-workflow/) | 개발 에이전트 운영·총괄 인계 |
 
 ## 이전 작성자 폴더 통합 내역
 
