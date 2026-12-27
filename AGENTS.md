@@ -25,6 +25,12 @@ After bounded work, implementation agents may report `READY_FOR_REVIEW`, `BLOCKE
 
 새 opt-in 작업의 시작·종료, worktree writer claim과 복구는 [workflow](docs/ai/workflow.md)와 [task 템플릿](docs/ai/task-template.md)을 따른다. 근거는 [지식 인덱스](docs/ai/knowledge-index.md), 실패·기각 기록은 [실패 기록 안내](docs/failures/README.md)에서 찾는다. 기존 task를 자동 이관하거나 이 기록으로 sandbox·제품·공개 권한을 확대하지 않는다.
 
+## 현재 작업
+
+[현재 작업 기록](docs/ai/current-task.md)
+
+"이어서 해줘" 요청 시 `project-harness` 절차로 위 작업의 승인과 현재 파일을 대조한다. 사용자 검토 대기라면 새 승인이 필요한 구현이나 반복 실행을 시작하지 않는다.
+
 ## Contracts and document status
 
 A shared contract includes public API/routes, request/response DTOs, enums, error/status meanings, transaction order, publication conditions, DB or message schemas, and structures shared across Frontend, Backend, OCR, RAG, LLM, or Evaluation. Field removal or rename, type, meaning or requiredness change, new required field, and shared state/error change are contract changes. Do not disguise one as an internal implementation detail.
