@@ -38,12 +38,13 @@ _RERANK_TEXT_FORMAT: dict[str, Any] = {
         "schema": {
             "type": "object",
             "properties": {
+                "has_relevant_evidence": {"type": "boolean"},
                 "ranked_indices": {
                     "type": "array",
                     "items": {"type": "integer"},
                 },
             },
-            "required": ["ranked_indices"],
+            "required": ["has_relevant_evidence", "ranked_indices"],
             "additionalProperties": False,
         },
     }
@@ -51,8 +52,13 @@ _RERANK_TEXT_FORMAT: dict[str, Any] = {
 
 _LLM_RERANK_INSTRUCTIONS = (
     "You are a Korean medication-guidance evidence reranker for MFDS(식약처) drug leaflets. "
-    "Given a user question and numbered evidence candidates (`id` from 0), return JSON with "
-    "`ranked_indices` ordered from the candidate that most directly answers the question to the least relevant. "
+    "Given a user question and numbered evidence candidates (`id` from 0), decide whether any candidate "
+    "actually addresses the asked medication, active ingredient, or clinical topic. "
+    "Set `has_relevant_evidence` to false and return an empty `ranked_indices` list ONLY when the question "
+    "asks about an unlisted medication, dietary supplement(영양제·건강기능식품), or non-medical topic that "
+    "NONE of the candidates match (i.e., candidates are about completely unrelated drugs). "
+    "If any candidate matches the queried drug, colloquial name, ingredient, or symptom, set "
+    "`has_relevant_evidence` to true and return `ranked_indices` ordered from most directly relevant to least relevant. "
     "Prefer candidates whose section (`효능·효과`, `용법·용량`, `사용상의 주의사항`) and body directly address "
     "the user's specific condition, food/drug interaction, dosing schedule, or precaution. "
     "Include valid candidate integer IDs without duplicates."
@@ -209,6 +215,15 @@ class OpenAILlmReranker:
                 timeout=self._timeout_seconds,
             )
             parsed = json.loads(getattr(response, "output_text", "") or "{}")
+            has_relevant = parsed.get("has_relevant_evidence")
+            if has_relevant is False:
+                self._record_usage(
+                    latency_ms=(time.perf_counter() - started) * 1000.0,
+                    timed_out=False,
+                    fallback_used=False,
+                    response=response,
+                )
+                return []
             reranked = self._sanitize_order(parsed.get("ranked_indices"), head)
         except TimeoutError:
             self._record_usage(
