@@ -293,6 +293,7 @@ def clear_chat_dependency_overrides() -> Iterator[None]:
 def _use_owner_and_engine(fixture: ApiChatFixture, engine: FakeChatEngine) -> None:
     fastapi_app.dependency_overrides[get_request_user] = lambda: SimpleNamespace(
         id=fixture.owner_id,
+        name="합성 소유자",
         account_status="ACTIVE",
         is_active=True,
     )
