@@ -457,6 +457,35 @@ export async function installRequirementsApi(
       chatExists = true
       return json(route, chatSession(), 201)
     }
+    if (key === 'GET /api/v1/chat-sessions/latest') {
+      return chatExists
+        ? json(route, {
+            data: {
+              session_id: ids.session,
+              prescription_id: null,
+              prescription_version_id: null,
+              session_status: 'ACTIVE',
+              created_at: now,
+            },
+          })
+        : error(route, 404, 'CHAT_SESSION_NOT_FOUND', '대화를 찾을 수 없습니다.')
+    }
+    if (key === 'POST /api/v1/chat-sessions') {
+      chatExists = true
+      return json(
+        route,
+        {
+          data: {
+            session_id: ids.session,
+            prescription_id: null,
+            prescription_version_id: null,
+            session_status: 'ACTIVE',
+            created_at: now,
+          },
+        },
+        201,
+      )
+    }
     if (key === `GET /api/v1/chat-sessions/${ids.session}/messages`) {
       state.chatMessagesGetCount += 1
       return json(route, {

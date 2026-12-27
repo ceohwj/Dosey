@@ -67,7 +67,7 @@ test('[NFR-SYS-009] 현재 처방이나 가이드가 없으면 빈 상태와 다
   await expect(page.getByRole('button', { name: '처방전 등록하기' })).toBeVisible()
 
   await page.goto('/chat')
-  await expect(page.getByText(/먼저 처방전을 등록해 주세요/)).toBeVisible()
+  await expect(page.getByText('일반 복약 상담 · 처방전 미등록')).toBeVisible()
   await expect(page.getByRole('button', { name: '처방전 등록하기' })).toBeVisible()
   expect(api.unexpectedRequests).toEqual([])
 })

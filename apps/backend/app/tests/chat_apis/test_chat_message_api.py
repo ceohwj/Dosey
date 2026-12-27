@@ -1054,6 +1054,7 @@ async def test_general_chat_session_lifecycle_isolation_consent_and_send(
         )
     ).scalar_one()
     owner_consent.status = ConsentStatus.WITHDRAWN
+    owner_consent.withdrawn_at = datetime.now(UTC)
     await api_db_session.flush()
     denied = await client.post(
         f"/api/v1/chat-sessions/{general_session_id}/messages",
