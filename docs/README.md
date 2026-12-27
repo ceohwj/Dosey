@@ -13,7 +13,7 @@
 
 ### 계약 · 설계 · 결정
 - [contracts/](contracts/README.md): 현재 구현 계약(`current/`)과 목표 계약(`targets/`), 제안안(`proposed/`)
-- [designs/](designs/README.md): 도메인별 설계·구현 계획 및 새 기능 반복 템플릿(`designs/_template/`)
+- [designs/](designs/README.md): 도메인별 설계·구현 계획, [Chat RAG 실측·비교 결과](designs/guide-chat/chat-rag-measured-slice-results.md) 및 새 기능 반복 템플릿(`designs/_template/`)
 - [adr/](adr/README.md): 아키텍처 및 주요 기술 결정 기록(`decisions/` 통합)
 - [backend/](backend/backend-implementation-patterns.md): Backend 내부 구현 가이드(DI Provider·Repository 테스트 패턴)
 
@@ -27,7 +27,7 @@
 ### 개발 에이전트 운영
 - [ai/workflow.md](ai/workflow.md) · [ai/task-template.md](ai/task-template.md): 시작·복구·종료 workflow 및 작업 명세
 - [ai/model-routing.md](ai/model-routing.md) · [ai/knowledge-index.md](ai/knowledge-index.md): 모델 라우팅 및 지식 인덱스
-- [failures/](failures/README.md): 실패·기각 기록 안내
+- [failures/](failures/README.md) · [Chat RAG 검색 실패·3차 개선 분석](failures/20261202-chat-rag-retrieval-failure-analysis.md): 실패·기각 기록 및 검색 개선 실측 근거
 
 ## 과거 팀 이력 아카이브 (`archive/`)
 
@@ -45,4 +45,4 @@
 - 코드 또는 API가 변경되면 관련 문서도 같은 변경에서 함께 갱신합니다.
 - 현재 구현, schema-only 골격과 Post-MVP 목표를 같은 상태로 표현하지 않습니다.
 - Post-MVP-1 상태 해석과 원본 충돌 처리는 [문서 권위 규칙](governance/post-mvp-1-document-authority.md)을 따릅니다.
-- `.superpowers/`, `docs/superpowers/`, `.omc/`, `.omx/`는 로컬 작업 산출물 경로입니다. 검토가 끝난 설계와 구현 계획은 `docs/designs/_template/` 형식으로 `docs/designs/<도메인>/`에 정리합니다.
+- `.superpowers/`, `docs/superpowers/`, `.omc/`, `.omx/`, `outputs/`는 로컬 임시 작업 산출물 경로이므로 Git에 커밋하지 않으며, `.gitignore`와 `scripts/ci/check_agent_hygiene.py`로 유입을 차단합니다. 검토가 끝난 설계와 구현 계획은 `docs/designs/_template/` 형식으로 `docs/designs/<도메인>/`에 정리합니다.

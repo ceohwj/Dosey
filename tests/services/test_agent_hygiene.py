@@ -153,10 +153,15 @@ def test_invalid_invocation_is_json_error(tmp_path, args):
 def test_default_documents_and_repeatable_selection(tmp_path):
     defaults = [
         "AGENTS.md",
+        "README.md",
+        "PRD.md",
         "docs/README.md",
         "docs/ai/workflow.md",
         "docs/ai/task-template.md",
         "docs/ai/knowledge-index.md",
+        "docs/ai-pipeline.md",
+        "docs/adr/0004-chat-rag-measured-slice-selection.md",
+        "docs/failures/20261202-chat-rag-retrieval-failure-analysis.md",
         "docs/failures/README.md",
         "docs/contracts/README.md",
         "docs/adr/README.md",
@@ -189,10 +194,15 @@ def test_ci_schedules_stdlib_hygiene_for_docs_and_existing_events(tmp_path):
     assert len(commands) == 1
     write(tmp_path, "AGENTS.md", "[bad](missing.md)")
     for name in [
+        "README.md",
+        "PRD.md",
         "docs/README.md",
         "docs/ai/workflow.md",
         "docs/ai/task-template.md",
         "docs/ai/knowledge-index.md",
+        "docs/ai-pipeline.md",
+        "docs/adr/0004-chat-rag-measured-slice-selection.md",
+        "docs/failures/20261202-chat-rag-retrieval-failure-analysis.md",
         "docs/failures/README.md",
         "docs/contracts/README.md",
         "docs/adr/README.md",
@@ -272,3 +282,26 @@ def test_https_and_protocol_relative_urls_remain_external(tmp_path):
     result = cli(tmp_path, "--document", "guide.md")
     assert result.returncode == 0
     assert json.loads(result.stdout)["findings"] == []
+
+
+def test_tracked_temporary_artifacts_are_reported_in_git_repos(tmp_path):
+    subprocess.run(["git", "init", str(tmp_path)], check=True, capture_output=True)
+    write(tmp_path, "guide.md", "# Good\n")
+    write(tmp_path, "docs/superpowers/plan.md", "# Temp plan\n")
+    write(tmp_path, ".omx/notes.md", "# Temp note\n")
+    subprocess.run(
+        ["git", "-C", str(tmp_path), "add", "-f", "guide.md", "docs/superpowers/plan.md"],
+        check=True,
+        capture_output=True,
+    )
+    result = cli(tmp_path, "--document", "guide.md", "--check")
+    assert result.returncode == 1
+    findings = json.loads(result.stdout)["findings"]
+    assert findings == [
+        {
+            "path": "docs/superpowers/plan.md",
+            "line": 1,
+            "code": "tracked_temporary_artifact",
+            "message": "Temporary agent artifact path must not be tracked in Git.",
+        }
+    ]

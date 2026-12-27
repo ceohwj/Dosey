@@ -11,9 +11,9 @@
 | Frontend | 회원가입·로그인, 처방전 업로드·OCR 조회, OCR 필드 검수·수정, 처방 확정, Guide 생성·조회, Chat 세션·이력·메시지를 실제 API에 연결하고 각 실제 화면에 표시 |
 | Nginx | FastAPI 요청을 전달하는 리버스 프록시 |
 | FastAPI Backend | 인증·인가, 파일·처방·대화 상태 관리, OCR Job 접수·조회·검수, 동기 가이드·챗봇 orchestration |
-| `backend/app/services/ocr.py` | 문서 소유권 확인과 OCR Job·Outbox 접수, 결과 조회·검수. 접수 API는 Provider를 직접 호출하지 않음 |
-| `backend/app/services/guide_ai/` | 확정 처방만 입력받아 OpenAI 복약 가이드 생성 |
-| `backend/app/services/chat_ai/` | 현재 질문, history 배열(기본 빈 배열)과 확정 약물 목록을 입력받아 OpenAI 단일 응답 생성 |
+| `apps/backend/app/services/ocr.py` | 문서 소유권 확인과 OCR Job·Outbox 접수, 결과 조회·검수. 접수 API는 Provider를 직접 호출하지 않음 |
+| `apps/backend/app/services/guide_ai/` | 확정 처방만 입력받아 OpenAI 복약 가이드 생성 |
+| `apps/backend/app/services/chat_ai/` | 현재 질문, history 배열(기본 빈 배열)과 확정 약물 목록을 입력받아 OpenAI 단일 응답 생성 |
 | PostgreSQL | 사용자, 의료문서, OCR 결과, 확정 처방, 가이드, 채팅 상태 저장 |
 | 로컬 파일시스템 | `STORAGE_DIR` 아래 처방전 원본 저장. Backend 이미지 기본값 `/app/uploads/medical_documents`는 로컬 Compose의 `medical_uploads:/app/uploads` 아래에 위치하며 환경별 override와 실제 영속성은 배포 시 확인 |
 | Redis | OCR 작업을 Redis Stream으로 전달하고 Consumer Group으로 소비 |
@@ -39,7 +39,7 @@ Backend는 SQLAlchemy asyncio와 `asyncpg`를 사용합니다. OpenAI 클라이�
 - **Frontend API 연결**: 인증, 처방전 업로드, OCR 실행·조회, OCR 필드 검수·수정, 처방 확정, Guide 생성·조회, Chat 세션·이력·메시지
 - **PostgreSQL 실제 E2E 완료 범위**: 회원가입 → 로그인 → 업로드 → OCR → 검수·수정 → 처방 확정
 - **전체 AI E2E 확인 필요**: Guide 생성 → Guide 조회 → Chat 진입과 실제 OpenAI 응답까지의 전체 흐름은 최종 완료로 표시하지 않음
-- **RAG 구현 구성요소·제한 경로**: Source·검색·평가 구성요소와 조건부 CLOSED_DEMO Guide/Chat 조립 경로가 있다. 각 flag의 기본값은 비활성이고, 환경·대상·기간·승인 조건을 따른다. 일반 사용자용 전체 RAG·정식 Citation·Release Gate 완료를 뜻하지 않음
+- **RAG 구현 구성요소·로컬 실측 및 제한 경로**: Source·검색·평가 구성요소와 조건부 `CLOSED_DEMO` Guide/Chat 조립 경로가 있다. 또한 PR #17~#21로 로컬 전용 Chat RAG 실측 경로(`AppDbChatEvidenceRetriever`, `[제품명 | 섹션명]` 문맥 청킹·약물명 가드, `OpenAILlmReranker`, `strict json_schema`, `rule_plus_nli` 검증기)를 구현·검증했다. 각 flag(`PUBLIC_TRACK_F_ENABLED` 등)의 기본값은 비활성이고 환경·대상·기간·승인 조건을 따르며, 일반 사용자용 공개 RAG·Release Gate 완료를 뜻하지 않는다. 상세 실측 결과는 [ADR 0004](adr/0004-chat-rag-measured-slice-selection.md)와 [검색 실패 분석](failures/20261202-chat-rag-retrieval-failure-analysis.md)에서 확인한다.
 - **Post-MVP 전체 실행 흐름의 잔여 범위**: OCR LLM의 최소전송·provenance·Worker 확장, MFDS Source/Catalog·Candidate Resolver·Identification·Preflight, Rule-first RAG·Citation·Safety와 AI 평가의 통합 및 Guide·Chat 비동기 확장. 개별 구성요소 구현 여부는 각 계약·구현 증빙에서 확인
 
 CLOSED_DEMO 경로는 기본 생성과 별도 조립이다. 현재 코드의 존재를 [Guide 경계 결정](archive/decisions/2026-09-21-guide-closed-demo-rag-provider-boundary.md)의 승인 대기 해소나 [공개 게이트](release-gates/post-mvp-1-external-approvals.md) 통과로 해석하지 않는다.

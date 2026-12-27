@@ -49,6 +49,7 @@ apps/frontend/test-results/
 
 # Runtime / generated artifacts
 .omc/
+.omx/
 .playwright-cli/
 .pnpm-store/
 artifacts/
