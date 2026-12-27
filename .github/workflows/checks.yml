@@ -280,7 +280,7 @@ jobs:
           uv run coverage run -m pytest apps/backend/app tests/integration/test_worker_ocr_persistence.py tests/integration/test_outbox_publisher.py tests/integration/test_worker_job_execution_repository.py tests/integration/test_worker_dlq_outbox_repository.py tests/integration/test_worker_recovery_repository.py
 
       - name: Upload Backend Coverage Data
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: python-coverage-backend
           path: .coverage.backend
@@ -384,7 +384,7 @@ jobs:
           uv run coverage run --append -m pytest tests/integration/rag/test_source_cleanup_references.py tests/integration/rag/test_source_cleanup_workflow.py -q
 
       - name: Upload RAG Coverage Data
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: python-coverage-rag-${{ matrix.shard }}
           path: .coverage.rag.${{ matrix.shard }}
@@ -427,7 +427,7 @@ jobs:
         run: uv run coverage run -m pytest tests/contract tests/services
 
       - name: Upload Contract Coverage Data
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: python-coverage-contract
           path: .coverage.contract
@@ -482,7 +482,7 @@ jobs:
         run: scripts/ci/verify_worker_image_startup.sh
 
       - name: Upload AI Worker Coverage Data
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: python-coverage-worker
           path: .coverage.worker
@@ -628,7 +628,7 @@ jobs:
 
       - name: Upload Playwright failure evidence
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-requirements-failure
           path: |
