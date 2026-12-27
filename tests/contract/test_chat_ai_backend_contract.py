@@ -211,3 +211,35 @@ def test_chat_citation_public_dtos_keep_optional_backward_compatibility_and_safe
     )
     assert item.verdict == ChatCitationVerdict.SUPPORTED
     assert reply_output.citations is not None and len(reply_output.citations) == 1
+
+
+async def test_general_chat_without_prescription_uses_general_prompt_and_keeps_emergency_guard() -> None:
+    provider = RecordingProvider()
+    engine = ChatGeneratorEngine(provider=provider, model="configured-model", timeout_seconds=1)
+
+    general_result = await engine.reply(
+        ChatReplyInput(
+            prescription_id=None,
+            content="타이레놀과 이부프로펜 차이가 뭔가요?",
+            medications=[],
+        )
+    )
+    assert provider.input_json is not None
+    assert json.loads(provider.input_json) == {
+        "question": "타이레놀과 이부프로펜 차이가 뭔가요?",
+        "history": [],
+        "medications": [],
+    }
+    assert general_result.prompt_version == "chat-prompt-v6-general"
+
+    emergency_provider = RecordingProvider()
+    emergency_engine = ChatGeneratorEngine(provider=emergency_provider, model="configured-model", timeout_seconds=1)
+    emergency_result = await emergency_engine.reply(
+        ChatReplyInput(
+            prescription_id=None,
+            content="지금 갑자기 호흡곤란이 왔어요",
+            medications=[],
+        )
+    )
+    assert emergency_provider.input_json is None
+    assert "119" in emergency_result.content

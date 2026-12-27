@@ -99,7 +99,7 @@ describe('DevPreviewPage', () => {
   })
 
   it.each([
-    ['no-prescription', '먼저 처방전을 등록해 주세요'],
+    ['no-prescription', '일반 복약 상담 · 처방전 미등록'],
     ['existing-messages', '무엇을 도와드릴까요?'],
     ['input-ready', '궁금한 내용을 입력하세요'],
     ['generating', '답변을 확인하고 있어요'],

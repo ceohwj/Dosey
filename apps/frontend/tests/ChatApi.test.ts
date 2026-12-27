@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  createGeneralChatSession,
   getChatMessages,
   getChatSessionForPrescription,
+  getLatestGeneralChatSession,
   sendChatMessage,
   type ChatCitationItem,
 } from '../src/api/chat'
@@ -144,6 +146,46 @@ describe('Chat rediscovery API', () => {
     expect(fetchMock).toHaveBeenCalledWith(
       `http://localhost:8000/api/v1/chat-sessions/${sessionId}/messages`,
       expect.any(Object),
+    )
+  })
+
+  it('비처방전 일반 Chat session 조회 및 생성 API가 nullable 처방 필드를 반환한다', async () => {
+    const responseBody = {
+      data: {
+        session_id: '33333333-3333-4333-8333-333333333333',
+        prescription_id: null,
+        prescription_version_id: null,
+        session_status: 'ACTIVE',
+        created_at: '2026-12-27T00:00:00Z',
+      },
+    }
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(responseBody), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(responseBody), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(getLatestGeneralChatSession()).resolves.toEqual(responseBody)
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      'http://localhost:8000/api/v1/chat-sessions/latest',
+      expect.any(Object),
+    )
+
+    await expect(createGeneralChatSession()).resolves.toEqual(responseBody)
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      'http://localhost:8000/api/v1/chat-sessions',
+      expect.objectContaining({ method: 'POST' }),
     )
   })
 })

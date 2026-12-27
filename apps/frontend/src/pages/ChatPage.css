@@ -69,6 +69,27 @@
   padding: 18px 20px 12px;
 }
 
+.chat-page__mode-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.chat-page__register-link {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ds-action);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .chat-page__intro h1 {
   margin: 0;
   font-size: 28px;

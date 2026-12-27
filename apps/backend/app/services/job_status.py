@@ -224,6 +224,7 @@ class JobStatusService:
         chat_message = await self.chat_repository.get_message_owned(message_id=domain_id, user_id=user.id)
         if (
             chat_message is None
+            or chat_message.session.prescription is None
             or job.prescription_version_id is None
             or job.prescription_version_id != chat_message.session.prescription_version_id
         ):

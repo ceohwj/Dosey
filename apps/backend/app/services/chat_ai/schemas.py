@@ -140,7 +140,7 @@ class ChatEvidenceItem(_StrictModel):
 class ChatGenerationInput(_StrictModel):
     question: str = Field(max_length=2000)
     history: list[ChatHistoryItem] = Field(default_factory=list, max_length=3)
-    medications: list[ChatMedicationInput] = Field(min_length=1, max_length=30)
+    medications: list[ChatMedicationInput] = Field(default_factory=list, max_length=30)
     evidence: list[ChatEvidenceItem] = Field(default_factory=list, max_length=5)
 
     @field_validator("question", mode="before")

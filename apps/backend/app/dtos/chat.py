@@ -27,8 +27,8 @@ class ChatCitationItem(BaseModel):
 
 class ChatSessionData(BaseModel):
     session_id: UUID
-    prescription_id: UUID
-    prescription_version_id: UUID
+    prescription_id: UUID | None
+    prescription_version_id: UUID | None
     session_status: str
     created_at: datetime
 

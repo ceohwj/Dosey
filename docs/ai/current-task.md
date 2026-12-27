@@ -1,27 +1,33 @@
 # 현재 작업 기록
 
-- **현재 상태**: 계획·검토 대기 (PR #23 생성 완료, 이슈 `#24`·`#25`·`#26` 계획 검토 단계)
-- **기준 브랜치 / 리비전**: `develop` (`82e1fce`, PR #21)
-- **다음 행동**: Human Owner가 `#24` → `#25` → `#26` 계획을 승인하면 `#24`부터 구현 브랜치를 열어 순차 진행한다.
+- **현재 상태**: `① 비처방전 로그인 사용자 챗봇 허용` 구현·내부(`dosey_reviewer`) 및 외부 교차(Claude Code `e197562d4b284a688856921d4f99da75`, `BLOCKING` 0건) 검토 반영 완료 (로컬 DB 연동 테스트 미실행 — PostgreSQL 미기동, PR CI 검증 예정)
+- **기준 브랜치 / 리비전**: `develop` (`303d021`, PR #22) → 작업 브랜치 `feat/chat-without-prescription`
+- **다음 행동**: 커밋·push·`develop` 대상 PR 생성 후 GitHub Actions CI에서 PostgreSQL 마이그레이션·전체 테스트 통과를 확인한다.
 
 ## 승인 범위와 경계
 
-- **완료된 작업**: `blind-eval-v1` 1회 블라인드 실측(`Recall@5 0.9467`, `SHA-256: c8598eb0...`) 및 정본 문서 반영([PR #23](https://github.com/ceohwj/Dosey/pull/23)).
-- **미승인(계획·검토 대기)**: 이슈 `#24`(액제 제형 접미사 보강), `#25`(사전 응급 분류 가드), `#26`(재정렬기 기권·투석 NLI 점검) 코드 구현.
-- **금지 사항**: Human Owner 승인 없이 `#24~#26` 코드 수정·공유 계약 변경·머지·배포를 시작하지 않는다. 원본 블라인드 문항과 식약처 원문(`~/.cache/dosey/blind-eval-v1/`)은 Git에 커밋하지 않는다.
-- **멈출 조건**: 공유 계약(`docs/contracts/current/chat-claim-citation-v1.md`) 변경이 필요하거나 의료 안전 기준(`ADR 0004`) 약화 우려가 생기면 즉시 멈추고 Human Owner 결정을 요청한다.
+- **승인·구현 완료 범위 (2026-12-27)**:
+  - `docs/ai/workflow.md`와 `docs/designs/_template/design.md`에 **4관점 사전 검토 규칙·고정 표** 반영(동일 브랜치 유지 승인).
+  - `PRD.md`에 ① → ② → ③ 로드맵 우선순위 반영.
+  - `chat_session` nullable migration(`928a1b2c3d4e`), Backend 신규 API 2종(`POST /api/v1/chat-sessions`, `GET /api/v1/chat-sessions/latest`), `ChatSessionData` required+nullable, `medications=[]` 전용 프롬프트 3종 분기(`chat-prompt-v6-general` 등), Frontend 일반 복약 상담 UI 구현.
+  - 정본 계약(`docs/contracts/current/medication-chat-ai-backend.md`, `docs/contracts/README.md`, `docs/api.md`, `docs/data-schema.md`) 동기화 및 `dosey_reviewer` `BLOCKING`/`HIGH`/`MEDIUM` 지적 해소.
+- **미실행(환경 제약)**: 로컬 PostgreSQL(포트 `5432`/`5433`) 미기동으로 DB 연동 `pytest` 및 `alembic upgrade head`/`downgrade` 왕복 검증 미실행.
+- **미승인(대기)**: `git commit`, `git push`, PR 생성, 머지, 배포 및 외부 공개 게이트(`PUBLIC_TRACK_F_ENABLED=false`) 해제.
 
-## 추적 중인 후속 이슈
+## 로드맵 진행 현황
 
-| 순서 | 이슈 | 핵심 목표 | 현재 상태 |
+| 순서 | 항목 | 상태 | 비고 |
 |---|---|---|---|
-| 1순위 | `#24` | 미등록 액제(`내복액` 등) 가드 우회로 인한 교차 약물 오인용 차단 | 계획·검토 대기 |
-| 2순위 | `#25` | 검색기 호출 전 사전 응급 증상 분류 가드 및 `119/응급실` 전용 안내 | 계획·검토 대기 |
-| 3순위 | `#26` | 제형 접미사 없는 영양제 오매칭 기권 보강 및 복합 투석 용법 과차단 점검 | 계획·검토 대기 |
+| 완료 | RAG 고도화 PR #17~#21 · 문서 정리 PR #22 · 이슈 `#24`~`#26` | `develop` 머지 완료 | `303d021` 기준 |
+| 1순위 | ① 비처방전 로그인 사용자 챗봇 허용 | 구현·1차 독립 검토 수정 완료 | `feat/chat-without-prescription`, DB 연동 테스트 대기 |
+| 2순위 | ② 무료 로컬 OCR 3종 + `GPT Vision` 비교·선정 및 엔진 교체 | 대기 | ① 완료 후 착수 |
+| 3순위 | ③ 가족 복약 공유·안부 전화 | 장기 백로그 | 현 사이클 구현 제외 |
 
 ## 참고 정본
 
-- [검색 실패 분석 및 블라인드 실측 결과](../failures/20261202-chat-rag-retrieval-failure-analysis.md)
-- [ADR 0004: 복약 Chat RAG 실측 고도화 v1](../adr/0004-chat-rag-measured-slice-selection.md)
-- [테스트 전략 (블라인드 강등 규칙 포함)](../testing.md)
+- [비처방전 챗봇 설계서 (`CONTRACT_REQUEST`)](../designs/guide-chat/chat-without-prescription-design.md)
+- [비처방전 챗봇 구현 계획](../designs/guide-chat/chat-without-prescription-plan.md)
+- [에이전트 운영 절차 (4관점 사전 검토 포함)](./workflow.md)
+- [현행 복약 챗봇 Backend–AI Core 계약](../contracts/current/medication-chat-ai-backend.md)
 - [현행 Chat 인용 계약](../contracts/current/chat-claim-citation-v1.md)
+- [ADR 0004: 복약 Chat RAG 실측 고도화 v1](../adr/0004-chat-rag-measured-slice-selection.md)

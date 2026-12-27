@@ -3,8 +3,10 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import type { NavigateFunction } from 'react-router-dom'
 import {
   createChatSession,
+  createGeneralChatSession,
   getChatMessages,
   getChatSessionForPrescription,
+  getLatestGeneralChatSession,
   sendChatMessage,
   type ChatCitationItem,
   type ChatMessageData,
@@ -28,7 +30,9 @@ import {
 
 export type ChatPageServices = {
   createChatSession: typeof createChatSession
+  createGeneralChatSession: typeof createGeneralChatSession
   getChatSessionForPrescription: typeof getChatSessionForPrescription
+  getLatestGeneralChatSession: typeof getLatestGeneralChatSession
   getChatMessages: typeof getChatMessages
   sendChatMessage: typeof sendChatMessage
   getLatestPrescription: typeof getLatestPrescription
@@ -55,7 +59,9 @@ type ChatErrorPresentation = ChatGuideErrorPresentation & {
 
 const defaultChatPageServices: ChatPageServices = {
   createChatSession,
+  createGeneralChatSession,
   getChatSessionForPrescription,
+  getLatestGeneralChatSession,
   getChatMessages,
   sendChatMessage,
   getLatestPrescription,
@@ -68,6 +74,11 @@ const questionPresets = [
   '아침 약은 언제 먹나요?',
   '복용을 잊었어요',
   '약을 함께 먹어도 되나요?',
+] as const
+const generalQuestionPresets = [
+  '타이레놀과 이부프로펜의 차이가 뭔가요?',
+  '약마다 식전·식후 복용 시점이 다른 이유가 뭔가요?',
+  '감기약을 먹으면 졸릴 수 있나요?',
 ] as const
 
 function isOptimisticUserMessage(message: ChatMessageData) {
@@ -199,6 +210,46 @@ const sessionRediscoveryRequests = new WeakMap<
   Map<string, ReturnType<typeof getChatSessionForPrescription>>
 >()
 
+const generalSessionCreationRequests = new WeakMap<
+  typeof createGeneralChatSession,
+  ReturnType<typeof createGeneralChatSession>
+>()
+
+const generalSessionRediscoveryRequests = new WeakMap<
+  typeof getLatestGeneralChatSession,
+  ReturnType<typeof getLatestGeneralChatSession>
+>()
+
+function createGeneralChatSessionOnce(
+  createSession: typeof createGeneralChatSession,
+) {
+  const pendingRequest = generalSessionCreationRequests.get(createSession)
+  if (pendingRequest) return pendingRequest
+
+  const request = createSession().finally(() => {
+    if (generalSessionCreationRequests.get(createSession) === request) {
+      generalSessionCreationRequests.delete(createSession)
+    }
+  })
+  generalSessionCreationRequests.set(createSession, request)
+  return request
+}
+
+function getLatestGeneralChatSessionOnce(
+  getSession: typeof getLatestGeneralChatSession,
+) {
+  const pendingRequest = generalSessionRediscoveryRequests.get(getSession)
+  if (pendingRequest) return pendingRequest
+
+  const request = getSession().finally(() => {
+    if (generalSessionRediscoveryRequests.get(getSession) === request) {
+      generalSessionRediscoveryRequests.delete(getSession)
+    }
+  })
+  generalSessionRediscoveryRequests.set(getSession, request)
+  return request
+}
+
 function getErrorPresentation(error: unknown, fallback: string) {
   return getChatGuideErrorPresentation(error, {
     unauthorized: '로그인 정보를 다시 확인한 뒤 시도해 주세요.',
@@ -285,6 +336,7 @@ function ChatPage({
     prescriptionId,
   )
   const [statePrescriptionId, setStatePrescriptionId] = useState(prescriptionId)
+  const [isGeneralMode, setIsGeneralMode] = useState(false)
   const [sessionId, setSessionId] = useState<string | null>(null)
   const [messages, setMessages] = useState<ChatMessageData[]>([])
   const [draft, setDraft] = useState(previewState?.draft ?? '')
@@ -310,6 +362,7 @@ function ChatPage({
 
     setStateRoutePrescriptionId(requestedRoutePrescriptionId)
     setStatePrescriptionId(requestedPrescriptionId)
+    setIsGeneralMode(false)
     setSessionId(null)
     if (!preserveCurrentVisit) {
       setMessages([])
@@ -325,6 +378,8 @@ function ChatPage({
 
     try {
       setIsLoading(true)
+
+      let sessionResponse
 
       if (!requestedPrescriptionId) {
         try {
@@ -350,53 +405,74 @@ function ChatPage({
           if (initializationRequestRef.current !== requestId) return
 
           if (
-            error instanceof ApiError &&
-            error.status === 404 &&
-            error.code === 'PRESCRIPTION_NOT_FOUND'
+            !(
+              error instanceof ApiError &&
+              error.status === 404 &&
+              error.code === 'PRESCRIPTION_NOT_FOUND'
+            )
           ) {
-            setStatePrescriptionId('')
-            setSessionId(null)
-            setMessages([])
-            setErrorPresentation(null)
-            setIsLoading(false)
-            return
+            throw error
           }
 
-          throw error
+          activePrescriptionRef.current = ''
+          setStatePrescriptionId('')
+          setIsGeneralMode(true)
+
+          try {
+            sessionResponse = await getLatestGeneralChatSessionOnce(
+              services.getLatestGeneralChatSession,
+            )
+          } catch (generalError) {
+            if (!isCurrentRequest()) return
+
+            if (
+              !(
+                generalError instanceof ApiError &&
+                generalError.status === 404 &&
+                generalError.code === 'CHAT_SESSION_NOT_FOUND'
+              )
+            ) {
+              throw generalError
+            }
+
+            if (!allowSessionCreation) throw generalError
+
+            sessionResponse = await createGeneralChatSessionOnce(
+              services.createGeneralChatSession,
+            )
+          }
         }
-      }
+      } else {
+        if (!uuidPattern.test(requestedPrescriptionId)) {
+          setIsLoading(false)
+          return
+        }
 
-      if (!uuidPattern.test(requestedPrescriptionId)) {
-        setIsLoading(false)
-        return
-      }
-
-      let sessionResponse
-
-      try {
-        sessionResponse = await getChatSessionForPrescriptionOnce(
-          requestedPrescriptionId,
-          services.getChatSessionForPrescription,
-        )
-      } catch (error) {
-        if (!isCurrentRequest()) return
-
-        if (
-          !(
-            error instanceof ApiError &&
-            error.status === 404 &&
-            error.code === 'CHAT_SESSION_NOT_FOUND'
+        try {
+          sessionResponse = await getChatSessionForPrescriptionOnce(
+            requestedPrescriptionId,
+            services.getChatSessionForPrescription,
           )
-        ) {
-          throw error
+        } catch (error) {
+          if (!isCurrentRequest()) return
+
+          if (
+            !(
+              error instanceof ApiError &&
+              error.status === 404 &&
+              error.code === 'CHAT_SESSION_NOT_FOUND'
+            )
+          ) {
+            throw error
+          }
+
+          if (!allowSessionCreation) throw error
+
+          sessionResponse = await createChatSessionOnce(
+            requestedPrescriptionId,
+            services.createChatSession,
+          )
         }
-
-        if (!allowSessionCreation) throw error
-
-        sessionResponse = await createChatSessionOnce(
-          requestedPrescriptionId,
-          services.createChatSession,
-        )
       }
 
       if (!isCurrentRequest()) return
@@ -482,6 +558,10 @@ function ChatPage({
   const currentPrescriptionId = isCurrentPrescriptionState
     ? statePrescriptionId
     : ''
+  const currentIsGeneralMode = isCurrentPrescriptionState && isGeneralMode
+  const activeQuestionPresets = currentIsGeneralMode
+    ? generalQuestionPresets
+    : questionPresets
   const currentSessionId = isCurrentPrescriptionState ? sessionId : null
   const currentMessages = isCurrentPrescriptionState ? messages : []
   const currentDraft = isCurrentPrescriptionState ? draft : ''
@@ -677,6 +757,7 @@ function ChatPage({
   if (
     !currentIsLoading &&
     !currentErrorPresentation &&
+    !currentIsGeneralMode &&
     (!currentPrescriptionId || !uuidPattern.test(currentPrescriptionId))
   ) {
     return (
@@ -724,8 +805,26 @@ function ChatPage({
       >
         <main className="chat-layout">
           <header className="chat-page__intro">
+            {currentIsGeneralMode && (
+              <div className="chat-page__mode-bar">
+                <StatusBadge tone="neutral">일반 복약 상담 · 처방전 미등록</StatusBadge>
+                <button
+                  type="button"
+                  className="chat-page__register-link"
+                  onClick={() => navigate('/prescriptions/upload', {
+                    state: { intent: 'new-prescription' },
+                  })}
+                >
+                  처방전 등록하기
+                </button>
+              </div>
+            )}
             <h1>도지와 대화하기</h1>
-            <p>현재 확인된 처방과 제공된 근거 범위에서만 답해요.</p>
+            <p>
+              {currentIsGeneralMode
+                ? '처방전 없이도 일반 의약품·복약 질문을 할 수 있어요. 내 처방 기준 상담은 처방전을 등록해 주세요.'
+                : '현재 확인된 처방과 제공된 근거 범위에서만 답해요.'}
+            </p>
           </header>
 
           <div className="chat-page__conversation">
@@ -750,7 +849,7 @@ function ChatPage({
                   </div>
                   <div className="chat-page__presets" aria-label="이런 질문을 해보세요">
                     <strong>이런 질문을 해보세요</strong>
-                    {questionPresets.map((question) => (
+                    {activeQuestionPresets.map((question) => (
                       <button
                         key={question}
                         type="button"
@@ -760,13 +859,15 @@ function ChatPage({
                         {question}
                       </button>
                     ))}
-                    <button
-                      type="button"
-                      className="chat-page__schedule-cta"
-                      onClick={() => navigate('/schedule')}
-                    >
-                      복약 일정 설정하기
-                    </button>
+                    {!currentIsGeneralMode && (
+                      <button
+                        type="button"
+                        className="chat-page__schedule-cta"
+                        onClick={() => navigate('/schedule')}
+                      >
+                        복약 일정 설정하기
+                      </button>
+                    )}
                   </div>
                 </div>
               )}

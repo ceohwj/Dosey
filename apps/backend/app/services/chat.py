@@ -187,8 +187,18 @@ class ChatConsentGate(Protocol):
     async def require_for_intake(self, *, user: User, purpose: ConsentPurpose) -> None: ...
 
 
+def _ensure_reply_input_allowed(chat_session: ChatSession, chat_input: ChatReplyInput) -> None:
+    if chat_session.prescription_version_id is not None and not chat_input.medications:
+        raise ChatGenerationFailedError("처방전 세션의 약물 목록이 비어 있습니다.")
+
+
 def _ensure_current_version(chat_session: ChatSession) -> None:
-    if chat_session.prescription_version_id != chat_session.prescription.active_version_id:
+    if chat_session.prescription_id is None and chat_session.prescription_version_id is None:
+        return
+    if (
+        chat_session.prescription is None
+        or chat_session.prescription_version_id != chat_session.prescription.active_version_id
+    ):
         raise ApiError(
             status_code=409,
             code="PRESCRIPTION_VERSION_CONFLICT",
@@ -220,6 +230,8 @@ class ChatService:
         assistant_message: ChatMessage,
         completed_at: datetime,
     ) -> None:
+        if chat_session.prescription_id is None:
+            return
         if await self._chat_repo.lock_if_current_version(chat_session=chat_session):
             return
         await self._chat_repo.commit_failed_message_pair(
@@ -257,6 +269,35 @@ class ChatService:
                 break
         selected.reverse()
         return selected
+
+    async def create_general_session(self, *, user: User) -> ChatSessionData:
+        # 비처방전 일반 복약 상담 계약: 로그인 사용자의 SELF 프로필 기준으로 처방전 없는 활성 세션을 만듭니다.
+        chat_session = await self._chat_repo.create_general_session(user=user)
+        return ChatSessionData(
+            session_id=chat_session.id,
+            prescription_id=None,
+            prescription_version_id=None,
+            session_status=str(chat_session.session_status),
+            created_at=chat_session.created_at,
+        )
+
+    async def get_latest_general_session(self, *, user: User) -> ChatSessionData:
+        # 재접속 복구: 기존 활성 일반 세션이 있으면 반환하고, 없으면 새로 만들지 않습니다.
+        chat_session = await self._chat_repo.get_latest_general_session_owned(user_id=user.id)
+        if chat_session is None:
+            raise ApiError(
+                status_code=404,
+                code="CHAT_SESSION_NOT_FOUND",
+                message="대화 세션을 찾을 수 없습니다.",
+                details=[ErrorDetail(field="session_id", reason="NOT_FOUND")],
+            )
+        return ChatSessionData(
+            session_id=chat_session.id,
+            prescription_id=None,
+            prescription_version_id=None,
+            session_status=str(chat_session.session_status),
+            created_at=chat_session.created_at,
+        )
 
     async def create_session(self, *, user: User, prescription_id: UUID) -> ChatSessionData:
         # 채팅 세션 생성 Backend 계약: 확정 처방을 기준으로 챗봇 세션을 만듭니다.
@@ -356,8 +397,12 @@ class ChatService:
 
         await self._consent_gate.require_for_intake(user=user, purpose=ConsentPurpose.CHAT)
 
-        medications = await self._prescription_repo.get_version_medications(
-            prescription_version_id=chat_session.prescription_version_id
+        medications = (
+            await self._prescription_repo.get_version_medications(
+                prescription_version_id=chat_session.prescription_version_id
+            )
+            if chat_session.prescription_version_id is not None
+            else []
         )
         next_seq = await self._chat_repo.next_seq(session=chat_session)
         history: list[ChatHistoryPair] = []
@@ -409,6 +454,7 @@ class ChatService:
         result = None
         validated_citations: list[ChatVerifiedCitation] | None = None
         try:
+            _ensure_reply_input_allowed(chat_session, chat_input)
             result = await self._engine.reply(chat_input)
             validated_citations = _validate_verified_citations(result.citations)
         except ChatTimeoutError:

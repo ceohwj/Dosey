@@ -31,7 +31,7 @@ class ChatHistoryPair:
 
 @dataclass(frozen=True)
 class ChatReplyInput:
-    prescription_id: UUID
+    prescription_id: UUID | None
     medications: list[ChatMedicationInput]
     content: str
     history: list[ChatHistoryPair] = field(default_factory=list)

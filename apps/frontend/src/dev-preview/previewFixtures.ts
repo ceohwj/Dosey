@@ -468,14 +468,25 @@ export function createChatPreview(scenario: ChatScenario): {
       completed_at: now,
     },
   }
+  const generalSessionResponse: ChatSessionResponse = {
+    data: {
+      session_id: previewIds.session,
+      prescription_id: null,
+      prescription_version_id: null,
+      session_status: 'ACTIVE',
+      created_at: now,
+    },
+  }
   const services: ChatPageServices = {
     createChatSession: async () => sessionResponse,
+    createGeneralChatSession: async () => generalSessionResponse,
     getChatSessionForPrescription: async () => {
       if (scenario === 'error') {
         throw new TypeError('synthetic preview network failure')
       }
       return sessionResponse
     },
+    getLatestGeneralChatSession: async () => generalSessionResponse,
     getChatMessages: async () => messageListResponse,
     sendChatMessage: async () => sendResponse,
     getLatestPrescription: async () => {

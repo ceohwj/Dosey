@@ -15,6 +15,12 @@ from app.services.chat_ai.prompt import (
     CLAIM_CITATION_SYSTEM_INSTRUCTIONS,
     CLOSED_DEMO_EVIDENCE_PROMPT_VERSION,
     CLOSED_DEMO_EVIDENCE_SYSTEM_INSTRUCTIONS,
+    GENERAL_CHAT_SYSTEM_INSTRUCTIONS,
+    GENERAL_CLAIM_CITATION_PROMPT_VERSION,
+    GENERAL_CLAIM_CITATION_SYSTEM_INSTRUCTIONS,
+    GENERAL_CLOSED_DEMO_EVIDENCE_PROMPT_VERSION,
+    GENERAL_CLOSED_DEMO_EVIDENCE_SYSTEM_INSTRUCTIONS,
+    GENERAL_PROMPT_VERSION,
     PROMPT_VERSION,
 )
 from app.services.chat_ai.schemas import (
@@ -42,9 +48,20 @@ class ChatGenerator:
 
     async def generate(self, chat_input: ChatGenerationInput) -> ChatGenerationResult:
         input_json = self._build_provider_input(chat_input)
+        has_medications = bool(chat_input.medications)
         evidence_enabled = bool(chat_input.evidence)
+        if has_medications:
+            instructions = CLOSED_DEMO_EVIDENCE_SYSTEM_INSTRUCTIONS if evidence_enabled else CHAT_SYSTEM_INSTRUCTIONS
+            prompt_version = CLOSED_DEMO_EVIDENCE_PROMPT_VERSION if evidence_enabled else PROMPT_VERSION
+        else:
+            instructions = (
+                GENERAL_CLOSED_DEMO_EVIDENCE_SYSTEM_INSTRUCTIONS
+                if evidence_enabled
+                else GENERAL_CHAT_SYSTEM_INSTRUCTIONS
+            )
+            prompt_version = GENERAL_CLOSED_DEMO_EVIDENCE_PROMPT_VERSION if evidence_enabled else GENERAL_PROMPT_VERSION
         provider_response = await self._call_provider(
-            instructions=(CLOSED_DEMO_EVIDENCE_SYSTEM_INSTRUCTIONS if evidence_enabled else CHAT_SYSTEM_INSTRUCTIONS),
+            instructions=instructions,
             input_json=input_json,
         )
 
@@ -59,15 +76,20 @@ class ChatGenerator:
         return ChatGenerationResult(
             content=content,
             model_name=provider_response.model_name,
-            prompt_version=CLOSED_DEMO_EVIDENCE_PROMPT_VERSION if evidence_enabled else PROMPT_VERSION,
+            prompt_version=prompt_version,
         )
 
     async def generate_structured_claims(self, chat_input: ChatGenerationInput) -> ChatStructuredGenerationResult:
         """Generate a strict JSON answer with claim-level evidence chunk citations."""
         evidence_chunk_ids = self._extract_evidence_chunk_ids(chat_input.evidence)
         input_json = self._build_provider_input(chat_input)
+        has_medications = bool(chat_input.medications)
+        instructions = (
+            CLAIM_CITATION_SYSTEM_INSTRUCTIONS if has_medications else GENERAL_CLAIM_CITATION_SYSTEM_INSTRUCTIONS
+        )
+        prompt_version = CLAIM_CITATION_PROMPT_VERSION if has_medications else GENERAL_CLAIM_CITATION_PROMPT_VERSION
         provider_response = await self._call_provider(
-            instructions=CLAIM_CITATION_SYSTEM_INSTRUCTIONS,
+            instructions=instructions,
             input_json=input_json,
         )
 
@@ -86,7 +108,7 @@ class ChatGenerator:
                 content=parsed_payload.answer,
                 claims=parsed_payload.claims,
                 model_name=provider_response.model_name,
-                prompt_version=CLAIM_CITATION_PROMPT_VERSION,
+                prompt_version=prompt_version,
             )
         except ValidationError as error:
             raise ChatGenerationInvalidResponseError("Chat provider structured result is invalid") from error
