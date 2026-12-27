@@ -1075,10 +1075,11 @@ async def test_general_chat_session_lifecycle_isolation_consent_and_send(
     # SELF 프로필과 처방전이 없는 신규 사용자도 일반 세션을 생성하며 프로필이 멱등 생성된다.
     new_user = User(
         email=f"g-{uuid4().hex[:12]}@ex.test",
-        password_hash="synthetic-hash",
+        hashed_password="synthetic-hash",
         name="신규 일반 사용자",
         gender=Gender.MALE,
-        birth_date=date(1995, 1, 1),
+        birthday=date(1995, 1, 1),
+        phone_number=f"010{uuid4().int % 100_000_000:08d}",
     )
     api_db_session.add(new_user)
     await api_db_session.flush()
