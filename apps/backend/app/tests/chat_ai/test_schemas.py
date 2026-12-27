@@ -56,9 +56,9 @@ def test_chat_input_rejects_non_string_question_as_validation_error() -> None:
         )
 
 
-def test_chat_input_requires_medication_and_forbids_extra_fields() -> None:
-    with pytest.raises(ValidationError):
-        ChatGenerationInput(question="질문", medications=[])
+def test_chat_input_allows_empty_medications_and_forbids_extra_fields() -> None:
+    general_input = ChatGenerationInput(question="질문", medications=[])
+    assert general_input.medications == []
 
     with pytest.raises(ValidationError):
         ChatGenerationInput.model_validate(

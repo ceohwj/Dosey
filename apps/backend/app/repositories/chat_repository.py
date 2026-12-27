@@ -18,7 +18,8 @@ from app.models.chat import (
     ChatSessionStatus,
 )
 from app.models.prescriptions import Prescription
-from app.repositories.profile_ownership import owned_by_self
+from app.models.users import User
+from app.repositories.profile_ownership import get_or_create_self_profile_id, owned_by_self
 
 
 class ChatCitationPayload(Protocol):
@@ -60,6 +61,36 @@ class ChatRepository:
         await self.session.flush()
         await self.session.refresh(chat_session, attribute_names=["created_at", "last_message_at"])
         return chat_session
+
+    async def create_general_session(self, *, user: User) -> ChatSession:
+        profile_id = await get_or_create_self_profile_id(
+            self.session,
+            user_id=user.id,
+            display_name=user.name,
+        )
+        chat_session = ChatSession(
+            prescription_id=None,
+            prescription_version_id=None,
+            profile_id=profile_id,
+        )
+        self.session.add(chat_session)
+        await self.session.flush()
+        await self.session.refresh(chat_session, attribute_names=["created_at", "last_message_at"])
+        return chat_session
+
+    async def get_latest_general_session_owned(self, *, user_id: UUID) -> ChatSession | None:
+        result = await self.session.execute(
+            select(ChatSession)
+            .where(
+                ChatSession.prescription_id.is_(None),
+                ChatSession.prescription_version_id.is_(None),
+                ChatSession.session_status == ChatSessionStatus.ACTIVE,
+                owned_by_self(ChatSession.profile_id, user_id),
+            )
+            .order_by(ChatSession.last_message_at.desc(), ChatSession.created_at.desc(), ChatSession.id.desc())
+            .limit(1)
+        )
+        return result.scalar_one_or_none()
 
     async def get_session_owned(self, *, session_id: UUID, user_id: UUID) -> ChatSession | None:
         result = await self.session.execute(
@@ -106,6 +137,8 @@ class ChatRepository:
         return result.scalar_one_or_none()
 
     async def lock_if_current_version(self, *, chat_session: ChatSession) -> bool:
+        if chat_session.prescription_id is None or chat_session.prescription_version_id is None:
+            return True
         # 결과 저장 직전의 짧은 Prescription fencing도 무한 대기하지 않게 제한합니다.
         # SET LOCAL이므로 현재 transaction이 끝나면 자동으로 원복됩니다.
         await self.session.execute(text("SET LOCAL lock_timeout = '3s'"))

@@ -10,14 +10,18 @@
 
 ## Backend 입력 계약
 
-`ChatService`는 필수 `prescription_version_id`로 세션 생성 당시 불변 Version Medication을 `display_order` 오름차순으로 조회하고 `ChatReplyInput`을 만든다. 요청 처리와 결과 저장 직전에는 이 ID가 현재 `active_version_id`인지 검증한다. `CHAT_HISTORY_CONTEXT_ENABLED=true`인 Local 또는 명시적으로 opt-in한 Production 환경에서는 현재 질문 이전의 같은 세션 완료 대화도 함께 구성한다. Staging에서는 `true`가 금지된다.
+`ChatService`는 처방전 세션에서 `prescription_version_id`로 세션 생성 당시 불변 Version Medication을 `display_order` 오름차순으로 조회하고 `ChatReplyInput`을 만든다. 요청 처리와 결과 저장 직전에는 이 ID가 현재 `active_version_id`인지 검증한다. 비처방전 일반 세션(`prescription_id=None`, `prescription_version_id=None`)에서는 버전 검증과 약물 조회를 건너뛰고 `medications=[]`로 `ChatReplyInput`을 구성한다. `CHAT_HISTORY_CONTEXT_ENABLED=true`인 Local 또는 명시적으로 opt-in한 Production 환경에서는 현재 질문 이전의 같은 세션 완료 대화도 함께 구성한다. Staging에서는 `true`가 금지된다.
 
 | 필드 | 타입 | 규칙 |
 | --- | --- | --- |
-| `prescription_id` | `UUID` | Backend 조회·추적용이며 Provider에 전달하지 않는다. |
+| `prescription_id` | `UUID \| None` | Backend 조회·추적용이며 Provider에 전달하지 않는다. 비처방전 일반 세션에서는 `None`이다. |
 | `content` | `str` | 현재 요청의 질문 하나만 전달한다. |
-| `medications` | `list[ChatMedicationInput]` | 확정 처방의 전체 약물을 순서대로 전달한다. |
+| `medications` | `list[ChatMedicationInput]` | 확정 처방의 전체 약물을 순서대로 전달한다. 비처방전 일반 세션에서는 빈 배열(`[]`)이다. |
 | `history` | `list[ChatHistoryPair]` | 현재 질문 이전의 완료 대화 최대 3쌍이며 오래된 순서다. 조회하지 않거나 완료 대화가 없으면 빈 배열이다. |
+
+비처방전 일반 세션(`prescription_id=None`, `prescription_version_id=None`)은 `POST /api/v1/chat-sessions`로 생성하고 `GET /api/v1/chat-sessions/latest`로 재조회한다. 일반 세션은 처방 버전 현재성 검사와 저장 직전 Prescription row lock fencing을 건너뛰지만, `SELF` 프로필 소유권 격리·`ConsentPurpose.CHAT` 동의 Gate·`SELECT ... FOR UPDATE` 세션 직렬화·`history` 컨텍스트 규칙·실패 메시지 쌍 저장·`Cache-Control: no-store`는 처방전 세션과 동일하게 적용한다.
+
+`medications=[]`일 때 `ChatGenerator`는 기존 처방전 프롬프트를 그대로 쓰지 않고 전용 일반 상담 프롬프트로 결정적 분기한다. 일반 모드 프롬프트 버전은 `chat-prompt-v6-general`, 근거 포함 시 `chat-prompt-v7-closed-demo-evidence-general`, 구조화 인용 검증 시 `chat-prompt-v7-claim-citation-general`이다. 사전 응급 가드(`119`/응급실)는 처방전 유무와 관계없이 최우선 동작하며, 등록 처방이 없을 때 개인 처방 약물·용량·시간대를 추정하거나 근거 없이 병용 안전성을 단정하지 않는다. `CHAT_CITATION_RAG_ENABLED=true` 경로에서 검색 근거가 0건이면 기존 fail-closed 차단(`500 AI_RESPONSE_FAILED`)을 유지한다.
 
 `ChatHistoryPair`는 `question`과 대응하는 `answer`만 포함한다. 같은 세션의 연속된 `USER/NOT_APPLICABLE`과 `ASSISTANT/COMPLETED` 메시지만 후보이며, 빈 본문·길이 초과·금지문자·실패·진행 중·현재 질문 이후 메시지는 제외한다. 후보는 최신순으로 최대 30쌍을 검사하고 12,000자 예산 안에서 최대 3쌍을 고른 뒤 Provider에는 오래된 순서로 전달한다.
 
@@ -56,7 +60,7 @@ Provider에는 다음 정보만 전달할 수 있다.
 
 예시의 모든 값은 합성 데이터여야 하며 실제 환자정보를 사용하지 않는다.
 
-`CHAT_HISTORY_CONTEXT_ENABLED`의 기본값은 `false`다. Local에서는 `false`와 `true`를 허용하고, Staging에서는 `true`를 Config validation에서 거부한다. Issue #838 Accepted Decision과 `EXT-PRIV-003` 승인에 따라 Production은 기본값 `false`를 유지하면서 환경 변수에 명시적으로 `true`를 설정한 경우에만 활성화할 수 있다. 프롬프트는 flag와 관계없이 현재 runtime 정본인 `chat-prompt-v6` 하나만 사용하고 Provider payload에 `history` 배열을 항상 포함한다. `false`이면 history를 조회하지 않고 빈 배열(`history: []`)을 전달하며, Local 또는 명시적으로 opt-in한 Production에서 `true`이면 허용된 최근 완료 대화를 배열에 채운다. question, history, medications 내부 문자열은 모두 지시가 아닌 JSON 데이터로 취급한다. `chat-prompt-v5`는 과거 실행 재현을 위한 historical snapshot이며 runtime에서 선택되지 않는다. Production에서도 동일 세션 격리와 `false` 롤백(FastAPI 재생성) 절차가 유지된다.
+`CHAT_HISTORY_CONTEXT_ENABLED`의 기본값은 `false`다. Local에서는 `false`와 `true`를 허용하고, Staging에서는 `true`를 Config validation에서 거부한다. Issue #838 Accepted Decision과 `EXT-PRIV-003` 승인에 따라 Production은 기본값 `false`를 유지하면서 환경 변수에 명시적으로 `true`를 설정한 경우에만 활성화할 수 있다. 처방전 세션의 프롬프트는 flag와 관계없이 현재 runtime 정본인 `chat-prompt-v6` 하나만 사용하고, 비처방전 일반 세션(`medications=[]`)은 `chat-prompt-v6-general`(근거 포함 시 `chat-prompt-v7-closed-demo-evidence-general`, 구조화 인용 검증 시 `chat-prompt-v7-claim-citation-general`)으로 결정적 분기한다. Provider payload에는 `history` 배열을 항상 포함한다. `false`이면 history를 조회하지 않고 빈 배열(`history: []`)을 전달하며, Local 또는 명시적으로 opt-in한 Production에서 `true`이면 허용된 최근 완료 대화를 배열에 채운다. question, history, medications 내부 문자열은 모두 지시가 아닌 JSON 데이터로 취급한다. `chat-prompt-v5`는 과거 실행 재현을 위한 historical snapshot이며 runtime에서 선택되지 않는다. 참고로 DI(`get_chat_engine`) 단계의 Provider observability 로그에는 요청별 `medications` 유무 분기 이전의 처방전용 `prompt_version` 기본값이 기록될 수 있으며, 실제 선택된 프롬프트 버전의 정본은 응답과 `chat_message.prompt_version`이다. Production에서도 동일 세션 격리와 `false` 롤백(FastAPI 재생성) 절차가 유지된다.
 
 history의 USER 발화는 과거 사용자 진술일 뿐 검증된 의료 사실이나 현재 상태가 아니다. 현재 질문이 지속 여부를 확인하지 않은 과거 증상·진단·알레르기·복용 여부를 현재 사실로 단정하지 않는다. 과거 ASSISTANT 답변도 의료 근거가 아니며, 현재 확정 `medications`가 우선한다. 답변 안전성에 중요한 과거 정보라면 현재도 해당하는지 짧게 확인한다.
 

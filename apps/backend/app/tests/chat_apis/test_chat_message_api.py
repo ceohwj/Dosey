@@ -979,3 +979,148 @@ async def test_lock_wait_timeout_returns_common_500_and_creates_no_message(
     )
     assert before == after == 0
     assert engine.inputs == []
+
+
+async def test_general_chat_session_lifecycle_isolation_consent_and_send(
+    client: AsyncClient,
+    api_db_session: AsyncSession,
+    api_chat_fixture: ApiChatFixture,
+) -> None:
+    engine = FakeChatEngine(
+        result=ChatReplyOutput(
+            content="일반 복약 상담 답변",
+            model_name="synthetic-model",
+            prompt_version="chat-prompt-v6-general",
+        )
+    )
+    _use_owner_and_engine(api_chat_fixture, engine)
+
+    # 처방전 없는 일반 세션이 아직 없으면 404이며 새 세션을 만들지 않는다.
+    missing = await client.get("/api/v1/chat-sessions/latest")
+    assert missing.status_code == 404
+    assert missing.json()["code"] == "CHAT_SESSION_NOT_FOUND"
+    assert missing.headers.get("cache-control") == "no-store"
+
+    # 일반 세션 생성
+    created = await client.post("/api/v1/chat-sessions")
+    assert created.status_code == 201
+    assert created.headers.get("cache-control") == "no-store"
+    created_data = created.json()["data"]
+    general_session_id = created_data["session_id"]
+    assert created_data["prescription_id"] is None
+    assert created_data["prescription_version_id"] is None
+    assert created_data["session_status"] == "ACTIVE"
+
+    # 최신 일반 세션 조회 시 생성된 세션 반환
+    fetched = await client.get("/api/v1/chat-sessions/latest")
+    assert fetched.status_code == 200
+    assert fetched.json()["data"]["session_id"] == general_session_id
+
+    # 다른 사용자에게는 본인 일반 세션이 보이지 않아야 한다.
+    fastapi_app.dependency_overrides[get_request_user] = lambda: SimpleNamespace(
+        id=api_chat_fixture.foreign_user_id,
+        name="다른 사용자",
+    )
+    foreign_latest = await client.get("/api/v1/chat-sessions/latest")
+    assert foreign_latest.status_code == 404
+    foreign_send = await client.post(
+        f"/api/v1/chat-sessions/{general_session_id}/messages",
+        json={"content": "타인 일반 질문"},
+    )
+    assert foreign_send.status_code == 404
+
+    # 원래 소유자 복원 후 메시지 전송 (CHAT 동의 상태에서 성공, medications=[])
+    _use_owner_and_engine(api_chat_fixture, engine)
+    sent = await client.post(
+        f"/api/v1/chat-sessions/{general_session_id}/messages",
+        json={"content": "타이레놀과 이부프로펜 차이가 뭔가요?"},
+    )
+    assert sent.status_code == 201
+    assert sent.headers.get("cache-control") == "no-store"
+    assert sent.json()["data"]["content"] == "일반 복약 상담 답변"
+    assert sent.json()["data"]["prompt_version"] == "chat-prompt-v6-general"
+    assert len(engine.inputs) == 1
+    assert engine.inputs[0].prescription_id is None
+    assert engine.inputs[0].medications == []
+
+    # 동의 철회 후 일반 세션도 동일하게 403 CONSENT_REQUIRED 차단
+    owner_consent = (
+        await api_db_session.execute(
+            select(UserConsent)
+            .where(UserConsent.user_id == api_chat_fixture.owner_id, UserConsent.purpose == ConsentPurpose.CHAT)
+            .order_by(UserConsent.created_at.desc())
+            .limit(1)
+        )
+    ).scalar_one()
+    owner_consent.status = ConsentStatus.WITHDRAWN
+    await api_db_session.flush()
+    denied = await client.post(
+        f"/api/v1/chat-sessions/{general_session_id}/messages",
+        json={"content": "동의 철회 후 질문"},
+    )
+    assert denied.status_code == 403
+    assert denied.json()["code"] == "CONSENT_REQUIRED"
+
+    # CLOSED 일반 세션은 GET /api/v1/chat-sessions/latest 조회에서 제외된다.
+    general_row = await api_db_session.get(ChatSession, UUID(general_session_id))
+    assert general_row is not None
+    general_row.session_status = ChatSessionStatus.CLOSED
+    await api_db_session.flush()
+    closed_latest = await client.get("/api/v1/chat-sessions/latest")
+    assert closed_latest.status_code == 404
+    assert closed_latest.json()["code"] == "CHAT_SESSION_NOT_FOUND"
+
+    # SELF 프로필과 처방전이 없는 신규 사용자도 일반 세션을 생성하며 프로필이 멱등 생성된다.
+    new_user = User(
+        email=f"g-{uuid4().hex[:12]}@ex.test",
+        password_hash="synthetic-hash",
+        name="신규 일반 사용자",
+        gender=Gender.MALE,
+        birth_date=date(1995, 1, 1),
+    )
+    api_db_session.add(new_user)
+    await api_db_session.flush()
+    fastapi_app.dependency_overrides[get_request_user] = lambda: new_user
+    new_created = await client.post("/api/v1/chat-sessions")
+    assert new_created.status_code == 201
+    new_profile_id = await api_db_session.scalar(
+        select(Profile.id).where(Profile.user_id == new_user.id, Profile.profile_type == ProfileType.SELF)
+    )
+    assert new_profile_id is not None
+
+
+async def test_chat_session_prescription_pair_check_rejects_half_null(
+    api_db_session: AsyncSession,
+    api_chat_fixture: ApiChatFixture,
+) -> None:
+    from sqlalchemy.exc import IntegrityError
+
+    owner_profile_id = await api_db_session.scalar(
+        select(Profile.id).where(
+            Profile.user_id == api_chat_fixture.owner_id,
+            Profile.profile_type == ProfileType.SELF,
+        )
+    )
+    assert owner_profile_id is not None
+
+    with pytest.raises(IntegrityError):
+        async with api_db_session.begin_nested():
+            api_db_session.add(
+                ChatSession(
+                    prescription_id=api_chat_fixture.owner_prescription_id,
+                    prescription_version_id=None,
+                    profile_id=owner_profile_id,
+                )
+            )
+            await api_db_session.flush()
+
+    with pytest.raises(IntegrityError):
+        async with api_db_session.begin_nested():
+            api_db_session.add(
+                ChatSession(
+                    prescription_id=None,
+                    prescription_version_id=api_chat_fixture.owner_prescription_version_id,
+                    profile_id=owner_profile_id,
+                )
+            )
+            await api_db_session.flush()

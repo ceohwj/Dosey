@@ -11,8 +11,10 @@ import {
 import type { NavigateFunction } from 'react-router-dom'
 import {
   createChatSession,
+  createGeneralChatSession,
   getChatMessages,
   getChatSessionForPrescription,
+  getLatestGeneralChatSession,
   sendChatMessage,
   type ChatCitationItem,
 } from '../src/api/chat'
@@ -23,8 +25,10 @@ import ChatPage, { type ChatPageServices } from '../src/pages/ChatPage'
 
 vi.mock('../src/api/chat', () => ({
   createChatSession: vi.fn(),
+  createGeneralChatSession: vi.fn(),
   getChatMessages: vi.fn(),
   getChatSessionForPrescription: vi.fn(),
+  getLatestGeneralChatSession: vi.fn(),
   sendChatMessage: vi.fn(),
 }))
 
@@ -153,7 +157,9 @@ function createServices(
 ): ChatPageServices {
   return {
     createChatSession,
+    createGeneralChatSession,
     getChatSessionForPrescription,
+    getLatestGeneralChatSession,
     getChatMessages,
     sendChatMessage,
     getLatestPrescription,
@@ -1718,6 +1724,8 @@ describe('ChatPage', () => {
       await screen.findByRole('heading', { name: /먼저 처방전을 등록해 주세요/ }),
     ).toBeTruthy()
     expect(getLatestPrescription).not.toHaveBeenCalled()
+    expect(getLatestGeneralChatSession).not.toHaveBeenCalled()
+    expect(createGeneralChatSession).not.toHaveBeenCalled()
     expect(getChatSessionForPrescription).not.toHaveBeenCalled()
     expect(createChatSession).not.toHaveBeenCalled()
     expect(getChatMessages).not.toHaveBeenCalled()
@@ -1744,26 +1752,91 @@ describe('ChatPage', () => {
     expect(sendChatMessage).not.toHaveBeenCalled()
   })
 
-  it('활성 처방이 없을 때 등록 CTA가 새 처방 등록 intent로 이동한다', async () => {
+  it('활성 처방이 없을 때 일반 복약 상담 모드로 진입하고 비차단 등록 CTA가 동작한다', async () => {
     vi.mocked(getLatestPrescription).mockRejectedValue(
       new ApiError(404, '처방을 찾을 수 없습니다.', 'PRESCRIPTION_NOT_FOUND'),
     )
+    vi.mocked(getLatestGeneralChatSession).mockRejectedValue(
+      new ApiError(404, '대화 세션을 찾을 수 없습니다.', 'CHAT_SESSION_NOT_FOUND'),
+    )
+    vi.mocked(createGeneralChatSession).mockResolvedValue({
+      data: {
+        session_id: secondSessionId,
+        prescription_id: null,
+        prescription_version_id: null,
+        session_status: 'ACTIVE',
+        created_at: '2026-12-27T00:00:00Z',
+      },
+    })
+    vi.mocked(getChatMessages).mockResolvedValue({
+      data: { session_id: secondSessionId, messages: [] },
+    })
+    vi.mocked(sendChatMessage).mockResolvedValue({
+      data: {
+        user_message_id: 'u-general-1',
+        assistant_message_id: 'a-general-1',
+        session_id: secondSessionId,
+        generation_status: 'COMPLETED',
+        content: '일반 의약품 안내 답변입니다.',
+        model_name: 'synthetic-model',
+        prompt_version: 'chat-prompt-v6-general',
+        created_at: '2026-12-27T00:00:01Z',
+        completed_at: '2026-12-27T00:00:02Z',
+      },
+    })
+
     renderPage('/chat')
 
     expect(
-      await screen.findByRole('heading', { name: /먼저 처방전을 등록해 주세요/ }),
+      await screen.findByText('일반 복약 상담 · 처방전 미등록'),
     ).toBeTruthy()
     expect(getLatestPrescription).toHaveBeenCalledTimes(1)
+    expect(getLatestGeneralChatSession).toHaveBeenCalledTimes(1)
+    expect(createGeneralChatSession).toHaveBeenCalledTimes(1)
     expect(getChatSessionForPrescription).not.toHaveBeenCalled()
     expect(createChatSession).not.toHaveBeenCalled()
-    expect(getChatMessages).not.toHaveBeenCalled()
-    expect(screen.getByRole('button', { name: '도지' }).getAttribute('aria-current')).toBe(
-      'page',
+    expect(getChatMessages).toHaveBeenCalledWith(secondSessionId)
+
+    const input = screen.getByLabelText('복약 질문')
+    fireEvent.change(input, { target: { value: '타이레놀과 이부프로펜 차이가 뭔가요?' } })
+    fireEvent.click(screen.getByRole('button', { name: '질문 전송' }))
+
+    expect(await screen.findByText('일반 의약품 안내 답변입니다.')).toBeTruthy()
+    expect(sendChatMessage).toHaveBeenCalledWith(
+      secondSessionId,
+      '타이레놀과 이부프로펜 차이가 뭔가요?',
     )
-    expect(screen.getByRole('button', { name: '일정' })).toHaveProperty('disabled', false)
-    fireEvent.click(screen.getByRole('button', { name: '처방전 등록하기' }))
+
+    fireEvent.click(screen.getAllByRole('button', { name: '처방전 등록하기' })[0])
     expect(screen.getByText('처방전 등록 화면')).toBeTruthy()
     expect(screen.getByTestId('upload-intent').textContent).toBe('new-prescription')
+  })
+
+  it('활성 처방이 없을 때 기존 일반 세션이 있으면 새 세션을 만들지 않고 재사용한다', async () => {
+    vi.mocked(getLatestPrescription).mockRejectedValue(
+      new ApiError(404, '처방을 찾을 수 없습니다.', 'PRESCRIPTION_NOT_FOUND'),
+    )
+    vi.mocked(getLatestGeneralChatSession).mockResolvedValue({
+      data: {
+        session_id: secondSessionId,
+        prescription_id: null,
+        prescription_version_id: null,
+        session_status: 'ACTIVE',
+        created_at: '2026-12-27T00:00:00Z',
+      },
+    })
+    vi.mocked(getChatMessages).mockResolvedValue({
+      data: { session_id: secondSessionId, messages: [] },
+    })
+
+    renderPage('/chat')
+
+    expect(
+      await screen.findByText('일반 복약 상담 · 처방전 미등록'),
+    ).toBeTruthy()
+    expect(getLatestGeneralChatSession).toHaveBeenCalledTimes(1)
+    expect(createGeneralChatSession).not.toHaveBeenCalled()
+    expect(getChatMessages).toHaveBeenCalledWith(secondSessionId)
   })
 
   it.each([

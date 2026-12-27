@@ -77,11 +77,16 @@ class ChatSession(Base):
         ),
         Index("idx_chat_session_profile_activity", "profile_id", "last_message_at", "id"),
         CheckConstraint("session_status IN ('ACTIVE', 'CLOSED')", name="chk_chat_session_status"),
+        CheckConstraint(
+            "(prescription_id IS NULL AND prescription_version_id IS NULL) "
+            "OR (prescription_id IS NOT NULL AND prescription_version_id IS NOT NULL)",
+            name="chk_chat_session_prescription_pair",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(UUIDChar(), primary_key=True, default=uuid4)
-    prescription_id: Mapped[UUID] = mapped_column(UUIDChar(), nullable=False)
-    prescription_version_id: Mapped[UUID] = mapped_column(UUIDChar(), nullable=False)
+    prescription_id: Mapped[UUID | None] = mapped_column(UUIDChar(), nullable=True)
+    prescription_version_id: Mapped[UUID | None] = mapped_column(UUIDChar(), nullable=True)
     profile_id: Mapped[UUID] = mapped_column(UUIDChar(), ForeignKey("profile.id"), nullable=False)
     title: Mapped[str | None] = mapped_column(String(255), nullable=True)
     session_status: Mapped[ChatSessionStatus] = mapped_column(
@@ -106,7 +111,7 @@ class ChatSession(Base):
         onupdate=func.now(),
     )
 
-    prescription: Mapped["Prescription"] = relationship(back_populates="chat_sessions")
+    prescription: Mapped["Prescription | None"] = relationship(back_populates="chat_sessions")
     profile: Mapped["Profile"] = relationship(overlaps="prescription")
     messages: Mapped[list["ChatMessage"]] = relationship(back_populates="session")
 

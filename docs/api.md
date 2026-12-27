@@ -85,6 +85,8 @@ FastAPI/Starlette 처리 계층까지 도달한 `/api/v1/*` API 오류 응답은
 | 가이드 | `GET` | `/api/v1/prescriptions/{prescription_id}/guide` | `200` |
 | 채팅 | `GET` | `/api/v1/prescriptions/{prescription_id}/chat-session` | `200` |
 | 채팅 | `POST` | `/api/v1/prescriptions/{prescription_id}/chat-sessions` | `201` |
+| 채팅 | `GET` | `/api/v1/chat-sessions/latest` | `200` |
+| 채팅 | `POST` | `/api/v1/chat-sessions` | `201` |
 | 가이드 | `POST` | `/api/v1/guides` | `201` |
 | 가이드 | `GET` | `/api/v1/guides/{guide_id}` | `200` |
 | 채팅 | `GET` | `/api/v1/chat-sessions/{session_id}/messages` | `200` |
@@ -395,10 +397,12 @@ snapshot cap 오류 `503 IDEMPOTENCY_RESPONSE_TOO_LARGE`는 공통 오류 형식
 | --- | --- | ---: | --- |
 | `POST` | `/api/v1/prescriptions/{prescription_id}/chat-sessions` | `201 Created` | 확정 처방에 대한 활성 채팅 세션을 생성합니다. |
 | `GET` | `/api/v1/prescriptions/{prescription_id}/chat-session` | `200 OK` | 재접속 복구를 위해 확정 처방의 기존 활성 채팅 세션을 조회합니다. 세션이 없으면 생성하지 않고 `404 CHAT_SESSION_NOT_FOUND`를 반환합니다. |
+| `POST` | `/api/v1/chat-sessions` | `201 Created` | 처방전 미등록 로그인 사용자의 일반 복약 상담 활성 세션을 생성합니다(`prescription_id=null`, `prescription_version_id=null`). |
+| `GET` | `/api/v1/chat-sessions/latest` | `200 OK` | 본인 `SELF` 프로필의 기존 활성 일반 복약 상담 세션을 조회합니다. 세션이 없으면 생성하지 않고 `404 CHAT_SESSION_NOT_FOUND`를 반환합니다. |
 | `GET` | `/api/v1/chat-sessions/{session_id}/messages` | `200 OK` | 세션의 USER·ASSISTANT 메시지를 순서대로 조회합니다. |
 | `POST` | `/api/v1/chat-sessions/{session_id}/messages` | `201 Created` | USER 메시지 저장, AI 응답 생성, ASSISTANT 메시지 저장을 한 요청에서 완료합니다. |
 
-위 세 endpoint도 공통 `/api/v1/*` `Cache-Control: no-store` 정책 대상입니다. Router endpoint와 FastAPI/Starlette 예외 처리 계층까지 도달하지 않고 CORS middleware가 직접 처리하는 preflight 응답은 공통 오류 envelope와 `no-store` 정책의 대상이 아닙니다.
+`ChatSessionData`의 `prescription_id`와 `prescription_version_id`는 일반 세션에서 `null`인 nullable 필드입니다. 위 endpoint는 모두 공통 `/api/v1/*` `Cache-Control: no-store` 정책 대상입니다. Router endpoint와 FastAPI/Starlette 예외 처리 계층까지 도달하지 않고 CORS middleware가 직접 처리하는 preflight 응답은 공통 오류 envelope와 `no-store` 정책의 대상이 아닙니다.
 
 ### 메시지 전송
 

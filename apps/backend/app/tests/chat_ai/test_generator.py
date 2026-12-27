@@ -487,3 +487,87 @@ async def test_generator_converts_outer_wall_clock_timeout() -> None:
 
     with pytest.raises(ChatGenerationTimeoutError):
         await generator.generate(_input())
+
+
+async def test_generator_uses_general_prompt_when_medications_empty() -> None:
+    from app.services.chat_ai.prompt import GENERAL_CHAT_SYSTEM_INSTRUCTIONS, GENERAL_PROMPT_VERSION
+
+    provider = StubProvider(_response())
+    generator = ChatGenerator(provider=provider, model="gpt-4o-mini", timeout_seconds=1)
+
+    result = await generator.generate(
+        ChatGenerationInput(question="타이레놀과 이부프로펜 차이가 뭔가요?", medications=[])
+    )
+
+    assert result.prompt_version == GENERAL_PROMPT_VERSION == "chat-prompt-v6-general"
+    assert provider.calls[0]["instructions"] == GENERAL_CHAT_SYSTEM_INSTRUCTIONS
+    assert json.loads(str(provider.calls[0]["input_json"])) == {
+        "question": "타이레놀과 이부프로펜 차이가 뭔가요?",
+        "history": [],
+        "medications": [],
+    }
+
+
+async def test_generator_uses_general_evidence_and_structured_claim_prompts_when_medications_empty() -> None:
+    from app.services.chat_ai.prompt import (
+        GENERAL_CLAIM_CITATION_PROMPT_VERSION,
+        GENERAL_CLAIM_CITATION_SYSTEM_INSTRUCTIONS,
+        GENERAL_CLOSED_DEMO_EVIDENCE_PROMPT_VERSION,
+        GENERAL_CLOSED_DEMO_EVIDENCE_SYSTEM_INSTRUCTIONS,
+    )
+    from app.services.chat_ai.schemas import ChatEvidenceItem
+
+    evidence = [
+        ChatEvidenceItem(
+            display_order=1,
+            source_code="MFDS_EDB",
+            source_version="2026.12",
+            locator="효능·효과",
+            content="해열·진통에 사용합니다.",
+            chunk_id="chunk-1",
+        )
+    ]
+
+    evidence_provider = StubProvider(_response())
+    evidence_generator = ChatGenerator(provider=evidence_provider, model="gpt-4o-mini", timeout_seconds=1)
+    evidence_result = await evidence_generator.generate(
+        ChatGenerationInput(question="일반 효능이 궁금해요.", medications=[], evidence=evidence)
+    )
+    assert evidence_result.prompt_version == GENERAL_CLOSED_DEMO_EVIDENCE_PROMPT_VERSION
+    assert evidence_provider.calls[0]["instructions"] == GENERAL_CLOSED_DEMO_EVIDENCE_SYSTEM_INSTRUCTIONS
+
+    structured_response = ProviderChatResponse(
+        content=json.dumps(
+            {
+                "answer": "해열·진통에 사용합니다.",
+                "claims": [
+                    {
+                        "claim_key": "c1",
+                        "claim_text": "해열·진통에 사용합니다.",
+                        "claim_kind": "non_critical",
+                        "evidence_chunk_ids": ["chunk-1"],
+                    }
+                ],
+            },
+            ensure_ascii=False,
+        ),
+        model_name="gpt-4o-mini",
+    )
+    structured_provider = StubProvider(structured_response)
+    structured_generator = ChatGenerator(provider=structured_provider, model="gpt-4o-mini", timeout_seconds=1)
+    structured_result = await structured_generator.generate_structured_claims(
+        ChatGenerationInput(question="일반 효능이 궁금해요.", medications=[], evidence=evidence)
+    )
+    assert structured_result.prompt_version == GENERAL_CLAIM_CITATION_PROMPT_VERSION
+    assert structured_provider.calls[0]["instructions"] == GENERAL_CLAIM_CITATION_SYSTEM_INSTRUCTIONS
+
+
+async def test_generator_structured_claims_stays_fail_closed_when_evidence_empty() -> None:
+    provider = StubProvider(_response())
+    generator = ChatGenerator(provider=provider, model="gpt-4o-mini", timeout_seconds=1)
+
+    with pytest.raises(ChatGenerationInvalidResponseError):
+        await generator.generate_structured_claims(
+            ChatGenerationInput(question="일반 질문", medications=[], evidence=[])
+        )
+    assert len(provider.calls) == 0

@@ -197,7 +197,7 @@ DB 제약:
 | `medical_document` | `(id, profile_id)` unique |
 | `prescription` | `(id, profile_id)` unique, `(document_id, profile_id) → medical_document(id, profile_id)` composite FK |
 | `guide` | `(prescription_id, profile_id) → prescription(id, profile_id)` composite FK |
-| `chat_session` | `(prescription_id, profile_id) → prescription(id, profile_id)` composite FK |
+| `chat_session` | `(prescription_id, profile_id) → prescription(id, profile_id)` composite FK, `prescription_id`·`prescription_version_id` nullable(비처방전 일반 세션, migration `928a1b2c3d4e`), `chk_chat_session_prescription_pair`로 두 컬럼의 동시 NULL 또는 동시 NOT NULL 보장 |
 
 `ocr_job.profile_id`와 `chat_message.profile_id`는 직접 저장하지 않습니다. OCR 작업은 의료문서에 종속되고, Chat message는 세션에 종속되므로 부모 chain의 `profile_id`를 기준으로 확인합니다.
 

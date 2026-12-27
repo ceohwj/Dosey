@@ -9,6 +9,7 @@ from app.dependencies.services import get_chat_service
 from app.dtos.chat import (
     ChatMessageListData,
     ChatMessageListResponse,
+    ChatSessionResponse,
     SendChatMessageRequest,
     SendChatMessageResponse,
 )
@@ -16,6 +17,40 @@ from app.models.users import User
 from app.services.chat import ChatService
 
 chat_router = APIRouter(prefix="/chat-sessions", tags=["chat"])
+
+
+@chat_router.get(
+    "/latest",
+    response_model=ChatSessionResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def get_latest_general_chat_session(
+    user: Annotated[User, Depends(get_request_user)],
+    chat_service: Annotated[ChatService, Depends(get_chat_service)],
+) -> Response:
+    # 처방전 미등록 일반 복약 상담 세션 재조회 계약: 기존 활성 일반 세션이 없으면 생성하지 않고 404를 반환합니다.
+    result = await chat_service.get_latest_general_session(user=user)
+    return Response(
+        content=ChatSessionResponse(data=result).model_dump(mode="json"),
+        status_code=status.HTTP_200_OK,
+    )
+
+
+@chat_router.post(
+    "",
+    response_model=ChatSessionResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_general_chat_session(
+    user: Annotated[User, Depends(get_request_user)],
+    chat_service: Annotated[ChatService, Depends(get_chat_service)],
+) -> Response:
+    # 처방전 미등록 로그인 사용자의 일반 복약 상담 세션을 SELF 프로필 기준으로 생성합니다.
+    result = await chat_service.create_general_session(user=user)
+    return Response(
+        content=ChatSessionResponse(data=result).model_dump(mode="json"),
+        status_code=status.HTTP_201_CREATED,
+    )
 
 
 @chat_router.get(

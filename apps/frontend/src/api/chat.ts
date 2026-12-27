@@ -23,8 +23,8 @@ export type ChatCitationItem = {
 export type ChatSessionResponse = {
   data: {
     session_id: string
-    prescription_id: string
-    prescription_version_id: string
+    prescription_id: string | null
+    prescription_version_id: string | null
     session_status: string
     created_at: string
   }
@@ -59,6 +59,19 @@ export type SendChatMessageResponse = {
     completed_at: string | null
     citations?: ChatCitationItem[] | null
   }
+}
+
+export async function createGeneralChatSession(): Promise<ChatSessionResponse> {
+  return apiRequest<ChatSessionResponse>(
+    '/api/v1/chat-sessions',
+    { method: 'POST' },
+  )
+}
+
+export async function getLatestGeneralChatSession(): Promise<ChatSessionResponse> {
+  return apiRequest<ChatSessionResponse>(
+    '/api/v1/chat-sessions/latest',
+  )
 }
 
 export async function createChatSession(

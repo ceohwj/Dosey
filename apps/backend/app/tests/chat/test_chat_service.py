@@ -694,3 +694,180 @@ async def test_failed_pair_persistence_error_chain_excludes_provider_error() -> 
         chain.append(current)
         current = current.__cause__ or current.__context__
     assert provider_error not in chain
+
+
+async def test_general_session_create_and_latest_lookup() -> None:
+    events: list[str] = []
+    created_at = datetime(2026, 12, 27, tzinfo=UTC)
+    general_session = SimpleNamespace(
+        id=uuid4(),
+        prescription_id=None,
+        prescription_version_id=None,
+        session_status=ChatSessionStatus.ACTIVE,
+        created_at=created_at,
+    )
+
+    class GeneralRepo(RecordingChatRepository):
+        async def create_general_session(self, *, user: object) -> SimpleNamespace:
+            self.events.append("chat.create_general_session")
+            return general_session
+
+        async def get_latest_general_session_owned(self, *, user_id: object) -> SimpleNamespace | None:
+            self.events.append("chat.get_latest_general_session_owned")
+            return cast(SimpleNamespace | None, self.owned_session)
+
+    repo = GeneralRepo(None, events)
+    service = ChatService(
+        cast(object, RecordingPrescriptionRepository([], events)),  # type: ignore[arg-type]
+        cast(object, repo),  # type: ignore[arg-type]
+        RecordingEngine(),
+        RecordingConsentGate(events),
+    )
+
+    with pytest.raises(ApiError) as missing:
+        await service.get_latest_general_session(user=SimpleNamespace(id=uuid4()))  # type: ignore[arg-type]
+    assert (missing.value.status_code, missing.value.code) == (404, "CHAT_SESSION_NOT_FOUND")
+
+    created = await service.create_general_session(user=SimpleNamespace(id=uuid4(), name="합성 사용자"))  # type: ignore[arg-type]
+    assert created.session_id == general_session.id
+    assert created.prescription_id is None
+    assert created.prescription_version_id is None
+
+    repo.owned_session = general_session
+    fetched = await service.get_latest_general_session(user=SimpleNamespace(id=uuid4()))  # type: ignore[arg-type]
+    assert fetched.session_id == general_session.id
+    assert fetched.prescription_id is None
+
+
+async def test_send_message_on_general_session_skips_prescription_checks_and_keeps_consent() -> None:
+    events: list[str] = []
+    general_session = SimpleNamespace(
+        id=uuid4(),
+        prescription_id=None,
+        prescription_version_id=None,
+        prescription=None,
+        session_status=ChatSessionStatus.ACTIVE,
+        last_message_at=datetime(2026, 12, 27, tzinfo=UTC),
+    )
+    engine = RecordingEngine(
+        result=ChatReplyOutput(
+            content="일반 복약 답변",
+            model_name="synthetic-model",
+            prompt_version="chat-prompt-v6-general",
+        )
+    )
+    engine.events = events
+    repo = RecordingChatRepository(general_session, events)
+    service = ChatService(
+        cast(object, RecordingPrescriptionRepository([], events)),  # type: ignore[arg-type]
+        cast(object, repo),  # type: ignore[arg-type]
+        engine,
+        RecordingConsentGate(events),
+    )
+
+    result = await service.send_message(
+        user=SimpleNamespace(id=uuid4()),  # type: ignore[arg-type]
+        session_id=general_session.id,
+        request=SendChatMessageRequest(content="일반 복약 질문"),
+    )
+
+    assert result.content == "일반 복약 답변"
+    assert result.prompt_version == "chat-prompt-v6-general"
+    assert engine.inputs[0].prescription_id is None
+    assert engine.inputs[0].medications == []
+    assert "consent.require.CHAT" in events
+    assert "prescription.get_version_medications" not in events
+    assert "chat.lock_if_current_version" not in events
+
+    consent_denied_service = ChatService(
+        cast(object, RecordingPrescriptionRepository([], [])),  # type: ignore[arg-type]
+        cast(object, RecordingChatRepository(general_session, [])),  # type: ignore[arg-type]
+        RecordingEngine(),
+        RecordingConsentGate([], error=ApiError(status_code=403, code="CONSENT_REQUIRED", message="동의 필요")),
+    )
+    with pytest.raises(ApiError) as denied:
+        await consent_denied_service.send_message(
+            user=SimpleNamespace(id=uuid4()),  # type: ignore[arg-type]
+            session_id=general_session.id,
+            request=SendChatMessageRequest(content="일반 복약 질문"),
+        )
+    assert (denied.value.status_code, denied.value.code) == (403, "CONSENT_REQUIRED")
+
+    closed_session = SimpleNamespace(**{**vars(general_session), "session_status": ChatSessionStatus.CLOSED})
+    closed_service = ChatService(
+        cast(object, RecordingPrescriptionRepository([], [])),  # type: ignore[arg-type]
+        cast(object, RecordingChatRepository(closed_session, [])),  # type: ignore[arg-type]
+        RecordingEngine(),
+        RecordingConsentGate([]),
+    )
+    with pytest.raises(ApiError) as closed:
+        await closed_service.send_message(
+            user=SimpleNamespace(id=uuid4()),  # type: ignore[arg-type]
+            session_id=closed_session.id,
+            request=SendChatMessageRequest(content="일반 복약 질문"),
+        )
+    assert (closed.value.status_code, closed.value.code) == (409, "CONFLICT")
+
+
+async def test_job_status_chat_result_url_rejects_general_session_without_prescription() -> None:
+    from app.services.job_status import JobStatusService
+
+    chat_message = SimpleNamespace(
+        session_id=uuid4(),
+        session=SimpleNamespace(
+            prescription=None,
+            prescription_version_id=None,
+        ),
+    )
+    chat_repo = SimpleNamespace(get_message_owned=lambda **_: _async_return(chat_message))
+
+    async def _async_return(value: object) -> object:
+        return value
+
+    service = JobStatusService(
+        job_repository=cast(object, None),  # type: ignore[arg-type]
+        ocr_repository=cast(object, None),  # type: ignore[arg-type]
+        guide_repository=cast(object, None),  # type: ignore[arg-type]
+        chat_repository=cast(object, chat_repo),  # type: ignore[arg-type]
+    )
+
+    with pytest.raises(ApiError) as captured:
+        await service._chat_result_url(
+            user=SimpleNamespace(id=uuid4()),  # type: ignore[arg-type]
+            job=SimpleNamespace(prescription_version_id=uuid4(), status="COMPLETED"),  # type: ignore[arg-type]
+            domain_id=uuid4(),
+        )
+    assert (captured.value.status_code, captured.value.code) == (404, "AI_JOB_NOT_FOUND")
+
+
+async def test_send_message_fails_closed_when_prescription_session_has_no_medications() -> None:
+    events: list[str] = []
+    chat_session = SimpleNamespace(
+        id=uuid4(),
+        prescription_id=uuid4(),
+        prescription_version_id=uuid4(),
+        session_status=ChatSessionStatus.ACTIVE,
+        last_message_at=datetime(2026, 12, 27, tzinfo=UTC),
+    )
+    chat_session.prescription = SimpleNamespace(active_version_id=chat_session.prescription_version_id)
+    engine = RecordingEngine()
+    engine.events = events
+    chat_repo = RecordingChatRepository(chat_session, events)
+    service = ChatService(
+        cast(object, RecordingPrescriptionRepository([], events)),  # type: ignore[arg-type]
+        cast(object, chat_repo),  # type: ignore[arg-type]
+        engine,
+        RecordingConsentGate(events),
+    )
+
+    with pytest.raises(ApiError) as captured:
+        await service.send_message(
+            user=SimpleNamespace(id=uuid4()),  # type: ignore[arg-type]
+            session_id=chat_session.id,
+            request=SendChatMessageRequest(content="이 약은 언제 먹나요?"),
+        )
+
+    assert (captured.value.status_code, captured.value.code) == (500, "AI_RESPONSE_FAILED")
+    assert engine.inputs == []
+    assert chat_repo.commits == 1
+    assert chat_repo.messages[1].error_code == "OPENAI_RESPONSE_PROCESSING_FAILED"
