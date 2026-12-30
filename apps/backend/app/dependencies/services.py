@@ -99,6 +99,7 @@ from app.services.ocr_ai import (
 )
 from app.services.ocr_ai.prompt import PROMPT_VERSION as OCR_STRUCTURE_PROMPT_VERSION
 from app.services.ocr_engine import OcrEngine
+from app.services.openai_vision_ocr_engine import OpenAiVisionOcrEngine
 from app.services.prescriptions import PrescriptionService
 from app.services.rag_preflight import RagPreflightService
 from app.services.track_c_api import TrackCApiService
@@ -108,6 +109,7 @@ from app.services.track_c_revision_invalidation import TrackCCheckinRevisionInva
 from app.services.track_c_support import TrackCSupportService
 from app.services.user_consents import ConsentGateService, OcrConsentService
 from app.services.users import UserConsentService, UserManageService
+from ocr_runtime.openai_vision_engine import OCR_VISION_PROMPT_VERSION
 from rag_runtime.chat_claim_citation_validator import RulePlusNliClaimValidator
 from rag_runtime.closed_demo_chat_query_binding import (
     ApprovedClosedDemoChatQueryHmacKey,
@@ -294,6 +296,19 @@ def get_ocr_engine(
         Depends(get_provider_call_context),
     ],
 ) -> OcrEngine:
+    if config.OCR_PROVIDER == "openai_vision":
+        return OpenAiVisionOcrEngine(
+            api_key=config.OPENAI_API_KEY,
+            model=config.OCR_VISION_MODEL,
+            storage_dir=config.STORAGE_DIR,
+            timeout_seconds=config.OCR_VISION_TIMEOUT_SECONDS,
+            **_provider_observability_kwargs(
+                context,
+                provider=Provider.OPENAI,
+                operation=ProviderOperation.OCR_STRUCTURING,
+                prompt_version=OCR_VISION_PROMPT_VERSION,
+            ),
+        )
     return ClovaOcrEngine(
         invoke_url=config.CLOVA_OCR_INVOKE_URL,
         secret_key=config.CLOVA_OCR_SECRET,

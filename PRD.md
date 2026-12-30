@@ -22,8 +22,8 @@ Human Owner가 다음 고도화 기능을 선정한다. 각 기능은 사용자 
 
 향후 1~2개월의 최우선 목표는 **AI 기술 완결성**이다. **복약 Chat RAG 실측 고도화 v1**의 1차 목표(`Recall@5 >= 0.90`, `Critical` 오인용 0건)를 달성했으므로 아래 3단계 순서로 진행한다. 핵심 문서(`PRD.md`, 설계서, 비교 리포트) 작성·갱신 시 [설계 시 4관점 사전 검토](docs/ai/workflow.md#설계-시-4관점-사전-검토)를 적용한다. 이 로드맵 등록은 공유 계약 변경이나 외부 공개를 미리 승인하지 않는다.
 
-1. **① 비처방전 로그인 사용자 챗봇 허용 (`feat/chat-without-prescription`)**: 회원가입·로그인한 사용자가 처방전을 먼저 등록하지 않아도 일반 의약품·복약 질문을 할 수 있도록 `chat_session` nullable 확장, 공유 API 계약, 빈 처방(`medications=[]`) 안전 경계, Frontend 일반 상담 UI를 구현하고 테스트를 통과한다.
-2. **② 무료 로컬 한국어 OCR 3종 + `GPT Vision` 비교·선정 및 실제 엔진 교체**: 기존 합성 처방전 평가셋 6건([OCR 평가 디렉터리](tests/fixtures/ocr/evaluation))으로 무료 로컬 모델 3종(`PP-OCRv5 Korean ONNX / RapidOCR`, `Surya OCR`, `Qwen2.5-VL-3B-Instruct 4bit (MLX)`)과 `GPT Vision`의 정확도·지연·비용을 비교 측정한다. Human Owner가 최종 1종을 선정하면 이 문서에 반영하고 `packages/ocr_runtime/` 실제 교체·검증까지 완료한다.
+1. **① 비처방전 로그인 사용자 챗봇 허용 (완료 — PR #39·#40 `develop` 머지)**: 회원가입·로그인한 사용자가 처방전을 먼저 등록하지 않아도 일반 의약품·복약 질문을 할 수 있도록 `chat_session` nullable 확장, 공유 API 계약, 빈 처방(`medications=[]`) 안전 경계, Frontend 일반 상담 UI 및 `gpt-4o` 실측·블라인드 검증을 완료했다.
+2. **② 무료 로컬 한국어 OCR 3종 + `GPT Vision` 비교·선정 및 실제 엔진 교체 (선정·구현 완료 — `GPT Vision (gpt-4o)`, PR 검토 대기)**: 기존 합성 처방전 평가셋 6건([OCR 평가 디렉터리](tests/fixtures/ocr/evaluation))으로 무료 로컬 모델 3종(`PP-OCRv5 Korean ONNX / RapidOCR`, `Surya OCR 0.17.1`, `Qwen2.5-VL-3B-Instruct 4bit (MLX)`)과 `GPT Vision`(`gpt-4o`, `gpt-4o-mini`)을 제로샷 비교했다([비교 결과](docs/designs/ocr/ocr-engine-4way-comparison-results.md)). Human Owner가 **`GPT Vision (gpt-4o)`**를 최종 선정해 `packages/ocr_runtime/openai_vision_engine.py`(`store=False`, `OcrConsentGate` 필수, PNG/JPEG)를 추가했다. 코드·운영 기본값은 기존 회귀 방지를 위해 `OCR_PROVIDER=clova` 폴백을 유지하고 로컬 템플릿(`envs/example.local.env`)에서 `openai_vision`을 활성화한다.
 3. **③ 가족 복약 공유·안부 전화 (장기 제품 확장 백로그)**: 현 사이클 구현에서 제외한다. 설계 초안(`docs/designs/medication-management/family-medication-sharing-design.md`) 검토와 백로그 등록까지만 포함한다.
 
 제외·안전 경계: 실제 환자 정보와 처방전은 사용하지 않고 합성 데이터·비공개 평가셋만 사용한다. `PUBLIC_TRACK_F_ENABLED=false` 등 외부 공개·법무·임상 승인 게이트는 닫힌 상태를 유지한다.

@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import pytest
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 
 from ai_worker.core.config import Config
 from provider_contracts.observability import DeploymentEnvironment
@@ -24,6 +24,7 @@ _REQUIRED_SETTINGS: dict[str, Any] = {
     "DB_NAME": "test",
     "DB_USER": "worker",
     "DB_PASSWORD": "worker-password",
+    "OCR_PROVIDER": "clova",
     "CLOVA_OCR_INVOKE_URL": "https://clova.test/ocr",
     "CLOVA_OCR_SECRET": "synthetic-clova-secret",
     "STORAGE_DIR": "/tmp/medical-documents",
@@ -326,6 +327,41 @@ def test_config_rejects_non_https_clova_url(invoke_url: str) -> None:
 def test_config_rejects_blank_clova_secret() -> None:
     with pytest.raises(ValidationError):
         _config(CLOVA_OCR_SECRET="   ")
+
+
+def test_config_allows_openai_vision_without_clova_credentials_and_defaults_to_clova() -> None:
+    default_config = _config()
+    assert default_config.OCR_PROVIDER == "clova"
+
+    vision_config = Config(  # type: ignore[call-arg]
+        _env_file=None,
+        ENV=DeploymentEnvironment.LOCAL,
+        DB_HOST="127.0.0.1",
+        DB_NAME="test",
+        DB_USER="worker",
+        DB_PASSWORD="worker-password",
+        OCR_PROVIDER="openai_vision",
+        OPENAI_API_KEY=SecretStr("synthetic-openai-key"),
+        STORAGE_DIR="/tmp/medical-documents",
+    )
+    assert vision_config.OCR_PROVIDER == "openai_vision"
+    assert vision_config.OCR_VISION_MODEL == "gpt-4o"
+    assert vision_config.CLOVA_OCR_INVOKE_URL == ""
+
+
+def test_config_rejects_openai_vision_without_api_key_budget_or_non_local_consent() -> None:
+    with pytest.raises(ValidationError):
+        _config(OCR_PROVIDER="openai_vision", OPENAI_API_KEY=SecretStr(""))
+    with pytest.raises(ValidationError):
+        _config(OCR_PROVIDER="openai_vision", OPENAI_API_KEY=SecretStr("k"), OCR_VISION_TIMEOUT_SECONDS=60.0)
+    with pytest.raises(ValidationError):
+        _config(
+            ENV=DeploymentEnvironment.PRODUCTION,
+            REDIS_PASSWORD="prod-redis-password",
+            OCR_PROVIDER="openai_vision",
+            OPENAI_API_KEY=SecretStr("k"),
+            OCR_CONSENT_POLICY_VERSION="",
+        )
 
 
 def test_config_rejects_blank_storage_dir() -> None:

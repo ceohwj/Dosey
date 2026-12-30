@@ -7,6 +7,7 @@ import zoneinfo
 from dataclasses import field
 from datetime import UTC, datetime, timedelta, timezone, tzinfo
 from pathlib import Path
+from typing import Literal
 
 from cryptography.fernet import Fernet
 from pydantic import SecretStr, field_validator, model_validator
@@ -445,6 +446,11 @@ class Config(BaseSettings):
             )
         return self
 
+    # 코드 기본값은 기존 CLOVA OCR 폴백을 유지하고, 로컬 템플릿(envs/example.local.env)에서
+    # openai_vision(gpt-4o)을 명시 활성화합니다.
+    OCR_PROVIDER: Literal["clova", "openai_vision"] = "clova"
+    OCR_VISION_MODEL: str = "gpt-4o"
+    OCR_VISION_TIMEOUT_SECONDS: float = 30.0
     CLOVA_OCR_INVOKE_URL: str = ""
     CLOVA_OCR_SECRET: str = ""
     CLOVA_OCR_TIMEOUT_SECONDS: float = 20.0
@@ -638,19 +644,33 @@ class Config(BaseSettings):
             ("OCR_PENDING_ACTIVE_WINDOW_SECONDS", self.OCR_PENDING_ACTIVE_WINDOW_SECONDS),
             ("CLOVA_OCR_TIMEOUT_SECONDS", self.CLOVA_OCR_TIMEOUT_SECONDS),
             ("OCR_STRUCTURE_TIMEOUT_SECONDS", self.OCR_STRUCTURE_TIMEOUT_SECONDS),
+            ("OCR_VISION_TIMEOUT_SECONDS", self.OCR_VISION_TIMEOUT_SECONDS),
         ):
             if not math.isfinite(value) or value <= 0:
                 raise ValueError(f"{name} must be a positive finite number")
 
-        # Provider 개별 상한의 합이 전체 deadline을 채우면 로컬 처리 예산이 0이 되므로,
-        # 로컬 예약과 응답 여유를 포함해 비교합니다.
-        structure_timeout = self.OCR_STRUCTURE_TIMEOUT_SECONDS if self.OCR_STRUCTURE_LLM_ENABLED else 0.0
-        required = (
-            self.CLOVA_OCR_TIMEOUT_SECONDS
-            + structure_timeout
-            + self.OCR_RESPONSE_MARGIN_SECONDS
-            + self.OCR_LOCAL_PROCESSING_RESERVE_SECONDS
-        )
+        if self.OCR_PROVIDER == "openai_vision":
+            if not self.OPENAI_API_KEY.strip() or self.OPENAI_API_KEY.strip() == "sk-not-configured":
+                raise ValueError("OCR_PROVIDER=openai_vision requires a configured OPENAI_API_KEY")
+            if not self.OCR_VISION_MODEL.strip():
+                raise ValueError("OCR_PROVIDER=openai_vision requires OCR_VISION_MODEL")
+            if self.ENV is not Env.LOCAL and not self.OCR_CONSENT_POLICY_VERSION.strip():
+                raise ValueError("OCR_PROVIDER=openai_vision requires OCR_CONSENT_POLICY_VERSION outside local")
+            required = (
+                self.OCR_VISION_TIMEOUT_SECONDS
+                + self.OCR_RESPONSE_MARGIN_SECONDS
+                + self.OCR_LOCAL_PROCESSING_RESERVE_SECONDS
+            )
+        else:
+            # Provider 개별 상한의 합이 전체 deadline을 채우면 로컬 처리 예산이 0이 되므로,
+            # 로컬 예약과 응답 여유를 포함해 비교합니다.
+            structure_timeout = self.OCR_STRUCTURE_TIMEOUT_SECONDS if self.OCR_STRUCTURE_LLM_ENABLED else 0.0
+            required = (
+                self.CLOVA_OCR_TIMEOUT_SECONDS
+                + structure_timeout
+                + self.OCR_RESPONSE_MARGIN_SECONDS
+                + self.OCR_LOCAL_PROCESSING_RESERVE_SECONDS
+            )
 
         if required > self.OCR_REQUEST_DEADLINE_SECONDS:
             raise ValueError(

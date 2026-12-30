@@ -88,6 +88,7 @@ from ai_worker.tasks.evaluation.protected_retrieval_control import TrustedApprov
 from ai_worker.tasks.ocr.consent import ConsentCheckedLlmStructurer, OcrConsentGate
 from ai_worker.tasks.ocr.handler import OcrHandler, OcrProvider
 from ocr_runtime.clova_engine import ClovaOcrEngine
+from ocr_runtime.openai_vision_engine import OCR_VISION_PROMPT_VERSION, OpenAiVisionOcrEngine
 from ocr_runtime.structuring import OcrStructurer, RuleBasedPrescriptionStructurer
 from provider_contracts.observability import (
     Provider,
@@ -319,22 +320,69 @@ def create_clova_ocr_engine(
     )
 
 
+def create_openai_vision_ocr_engine(
+    config: Config,
+    *,
+    trace_id: str,
+    consent_gate: OcrConsentGate,
+) -> OcrEngine:
+    """메시지별 관측 컨텍스트와 필수 동의 검사를 포함해 OpenAI Vision OCR Engine을 조립합니다."""
+
+    context = create_worker_provider_call_context_from_trace_id(trace_id=trace_id, environment=config.ENV)
+    return OpenAiVisionOcrEngine(
+        api_key=config.OPENAI_API_KEY.get_secret_value(),
+        model=config.OCR_VISION_MODEL,
+        storage_dir=config.STORAGE_DIR,
+        timeout_seconds=config.OCR_VISION_TIMEOUT_SECONDS,
+        context=context,
+        descriptor=ProviderCallDescriptor(
+            provider=Provider.OPENAI,
+            operation=ProviderOperation.OCR_STRUCTURING,
+            prompt_version=OCR_VISION_PROMPT_VERSION,
+        ),
+        consent_check=consent_gate.check,
+    )
+
+
+def create_configured_ocr_engine(
+    config: Config,
+    *,
+    trace_id: str,
+    consent_gate: OcrConsentGate | None = None,
+) -> OcrEngine:
+    """설정의 OCR_PROVIDER에 따라 OpenAI Vision(동의 필수) 또는 CLOVA OCR(폴백) Engine을 반환합니다."""
+
+    if config.OCR_PROVIDER == "openai_vision":
+        if consent_gate is None:
+            raise RuntimeError("OcrConsentGate is required for OCR_PROVIDER=openai_vision")
+        return create_openai_vision_ocr_engine(config, trace_id=trace_id, consent_gate=consent_gate)
+    return create_clova_ocr_engine(config, trace_id=trace_id, consent_gate=consent_gate)
+
+
 def create_ocr_provider(engine: OcrEngine) -> OcrProvider:
     """승인된 OCR engine을 Worker Provider Adapter로 감쌉니다."""
 
     return ClovaOcrProviderAdapter(engine, consent_engine_factory=lambda trace_id, gate: engine)
 
 
+def _reject_ungated_openai_vision(_trace_id: str) -> OcrEngine:
+    raise RuntimeError("OcrConsentGate is required for OCR_PROVIDER=openai_vision")
+
+
 def create_clova_ocr_provider(config: Config) -> OcrProvider:
-    """메시지별 trace_id로 실제 CLOVA Engine을 만드는 Provider입니다."""
+    """메시지별 trace_id로 설정된 OCR Engine을 만드는 Provider입니다."""
 
     return ClovaOcrProviderAdapter(
-        consent_engine_factory=lambda trace_id, gate: create_clova_ocr_engine(
+        consent_engine_factory=lambda trace_id, gate: create_configured_ocr_engine(
             config, trace_id=trace_id, consent_gate=gate
         ),
-        engine_factory=lambda trace_id: create_clova_ocr_engine(
-            config,
-            trace_id=trace_id,
+        engine_factory=(
+            _reject_ungated_openai_vision
+            if config.OCR_PROVIDER == "openai_vision"
+            else lambda trace_id: create_configured_ocr_engine(
+                config,
+                trace_id=trace_id,
+            )
         ),
     )
 

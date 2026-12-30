@@ -8,7 +8,7 @@ from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 from sqlalchemy import URL
 from sqlalchemy.pool import NullPool
 
@@ -45,6 +45,7 @@ from ai_worker.core.runtime_assembly import (
 from ai_worker.core.stream import WorkerDelivery
 from ai_worker.schemas.messages import JobType, WorkerMessage
 from ocr_runtime.clova_engine import ClovaOcrEngine
+from ocr_runtime.openai_vision_engine import OpenAiVisionOcrEngine
 from provider_contracts.observability import DeploymentEnvironment
 from provider_contracts.ocr import OcrEngine
 
@@ -54,6 +55,7 @@ _BASE_SETTINGS: dict[str, Any] = {
     "DB_NAME": "test",
     "DB_USER": "worker",
     "DB_PASSWORD": "worker-password",
+    "OCR_PROVIDER": "clova",
     "CLOVA_OCR_INVOKE_URL": "https://clova.test/ocr",
     "CLOVA_OCR_SECRET": "synthetic-clova-secret",
     "STORAGE_DIR": "/tmp/medical-documents",
@@ -386,6 +388,36 @@ def test_create_clova_ocr_engine_builds_real_shared_engine(
 
     assert isinstance(ocr_engine, ClovaOcrEngine)
     assert "synthetic-clova-secret" not in repr(ocr_engine)
+
+
+def test_create_configured_ocr_engine_requires_consent_for_openai_vision(tmp_path) -> None:
+    from ai_worker.core.runtime_assembly import create_configured_ocr_engine
+
+    class _Gate:
+        async def check(self) -> None:
+            return None
+
+    config = Config(  # type: ignore[call-arg]
+        _env_file=None,
+        ENV=DeploymentEnvironment.LOCAL,
+        DB_HOST="127.0.0.1",
+        DB_NAME="test",
+        DB_USER="worker",
+        DB_PASSWORD="worker-password",
+        OCR_PROVIDER="openai_vision",
+        OPENAI_API_KEY=SecretStr("synthetic-openai-key"),
+        STORAGE_DIR=str(tmp_path),
+    )
+
+    with pytest.raises(RuntimeError, match="OcrConsentGate"):
+        create_configured_ocr_engine(config, trace_id="b" * 32, consent_gate=None)
+
+    gate = _Gate()
+    ocr_engine = create_configured_ocr_engine(config, trace_id="b" * 32, consent_gate=gate)  # type: ignore[arg-type]
+
+    assert isinstance(ocr_engine, OpenAiVisionOcrEngine)
+    assert ocr_engine._consent_check == gate.check
+    assert "synthetic-openai-key" not in repr(ocr_engine)
 
 
 # --- Handler 등록 경계 -----------------------------------------------------
