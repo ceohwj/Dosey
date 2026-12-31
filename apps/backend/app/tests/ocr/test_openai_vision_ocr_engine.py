@@ -57,8 +57,13 @@ class _FakeCompletions:
         )
 
 
-def _fake_client(*, content: str | None = None, error: BaseException | None = None) -> tuple[Any, _FakeCompletions]:
-    completions = _FakeCompletions(content=content, error=error)
+def _fake_client(
+    *,
+    content: str | None = None,
+    error: BaseException | None = None,
+    model: str = "gpt-4o-2024-08-06",
+) -> tuple[Any, _FakeCompletions]:
+    completions = _FakeCompletions(content=content, error=error, model=model)
     client = SimpleNamespace(chat=SimpleNamespace(completions=completions))
     return client, completions
 
@@ -374,3 +379,51 @@ async def test_openai_vision_owned_client_sets_max_retries_zero_and_closes(
     assert instances[0].closed is True
     assert completions.calls[0]["store"] is False
     assert result.engine_name == OPENAI_VISION_ENGINE_NAME
+
+
+@pytest.mark.asyncio
+async def test_openai_vision_accepts_replacement_model_id_and_preserves_request_contract(tmp_path: Path) -> None:
+    _write_png(tmp_path)
+    payload = {
+        "prescribed_date": "2026-08-12",
+        "medications": [
+            {
+                "medication_name": "아목시실린캡슐 500mg",
+                "dose_value": "1",
+                "dose_unit": "캡슐",
+                "frequency_per_day": 3,
+                "duration_days": 5,
+                "timing": "식후 30분",
+            }
+        ],
+    }
+    client, completions = _fake_client(
+        content=json.dumps(payload, ensure_ascii=False),
+        model="gpt-6-luna",
+    )
+    engine = OpenAiVisionOcrEngine(
+        api_key="test-key",
+        storage_dir=str(tmp_path),
+        model="gpt-6-luna",
+        client=client,
+        observability_disabled=True,
+    )
+
+    result = await engine.recognize(
+        object_key="sample.png",
+        file_mime_type="image/png",
+        deadline=_deadline(),
+    )
+
+    assert len(completions.calls) == 1
+    call = completions.calls[0]
+    assert call["model"] == "gpt-6-luna"
+    assert call["store"] is False
+    assert call["response_format"] == {"type": "json_object"}
+    assert "stop" not in call
+    image_part = call["messages"][1]["content"][1]
+    assert image_part["image_url"]["detail"] == "high"
+    assert result.model_version == "gpt-6-luna"
+    by_key = {(f.medication_index, f.field_type): f for f in result.fields}
+    assert by_key[(1, "MEDICATION_NAME")].raw_value == "아목시실린캡슐"
+    assert by_key[(1, "MEDICATION_STRENGTH")].raw_value == "500mg"

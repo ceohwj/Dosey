@@ -104,3 +104,36 @@ flowchart LR
 | **2순위: `Surya OCR 0.17.1`** | 완전 로컬(외부 전송 `0`, 비용 `\$0`), 좌표 제공, 정밀도 `97.3%`, 숫자 오인식 `0`, 손상·JPG 강함 | `p50 14.4s`/장, 디스크 약 `2.3 GB`, `skewed` 기울기 취약(`21.1%`), `transformers<5` 고정 필요 |
 
 Human Owner 결정에 따라 **`GPT Vision (gpt-4o)`**를 로컬 기본 템플릿(`envs/example.local.env`, `OCR_PROVIDER=openai_vision`)에 반영하고, 코드·운영 기본값은 `CLOVA OCR` 폴백(`OCR_PROVIDER=clova`)을 유지했습니다(비로컬 `openai_vision` 사용 시 `OCR_CONSENT_POLICY_VERSION` 필수). 향후 실제 사용자 배포 전에는 합성 약봉투·PDF 평가셋 확장과 `OcrConsentGate` 운영 문구 확정이 필요합니다.
+
+---
+
+## 7. OpenAI 모델 종료(`2027-01-14`) 대응 및 대체 후보 비교
+
+OpenAI 공식 종료 안내(`https://developers.openai.com/api/docs/deprecations`)에 따라 `gpt-4o`와 `gpt-4o-mini`는 **`2027-01-14` 종료 예정**입니다. 현재 기본 모델은 사용자 승인 전까지 `gpt-4o`를 유지하며, 전환 시 검토할 공식 대체 후보와 호환성 조건을 아래에 정리했습니다.
+
+### 7.1 OCR Vision 대체 후보 비교 (공식 문서 기준, 미실측)
+
+| 후보 모델 | 단가 (1M 입력 / 출력) | 컨텍스트 | Vision / JSON | `temperature=0` 호환성 | 합성 6장 실측 예상 비용 | 비고 |
+| --- | --- | --- | :---: | --- | --- | --- |
+| **`gpt-6-luna`** (공식 권장) | `\$0.10` / `\$0.50` (단기 ≤272k) | `1.05M` | 지원 (`chat.completions` / `responses`) | 기본 `reasoning_effort="medium"`에서는 **`temperature` 등 샘플링 파라미터 전송 금지(`400`)** — `reasoning_effort="none"` 명시 또는 `temperature` 생략 필요 | **`< \$0.002`** (6장 합계) | `gpt-4o` 대비 입력 약 25배 저렴. `stop` 미지원(현 OCR 엔진 미사용). |
+| **`gpt-5.4-mini`** | `\$0.75` / `\$4.50` | `400K` | 지원 | 기본 `reasoning_effort="none"`이므로 현 `temperature=0` 페이로드와 바로 호환 | 약 `\$0.015` (6장 합계) | `gpt-5-mini`의 공식 후속 세대. 코드 변경 최소화 후보. |
+| `gpt-5-mini` | 구세대 | `400K` | 지원 | 추론 계열 — `gpt-5.4-mini` 및 `gpt-6-luna`로 대체됨 | 참고 제외 | 신규 채택 비권장. |
+| `gpt-4o` (현행 기준선) | `\$2.50` / `\$10.00` | `128K` | 지원 | 호환 (`temperature=0`) | 실측 `\$0.036` (6장) | `2027-01-14` 종료 예정. |
+
+### 7.2 현행 OCR 구현의 전환 전 확인 사항
+
+- **설정 검증**: Backend(`apps/backend/app/core/config.py`)·Worker(`apps/ai_worker/core/config.py`)의 `OCR_VISION_MODEL`은 비어 있지 않은 임의 문자열을 허용하므로 모델명 교체 자체는 환경변수로 가능합니다.
+- **요청 페이로드 호환성**: `packages/ocr_runtime/openai_vision_engine.py`의 `_invoke_openai()`는 현재 `temperature=0`을 항상 전송합니다. `gpt-6-luna`로 실측·전환할 때는 `reasoning_effort="none"`을 함께 전달하거나 추론 모델에서 `temperature`를 생략하도록 분기를 추가해야 `400 Bad Request`를 피할 수 있습니다.
+- **보안·오류 경로**: `store=False`, `response_format={"type": "json_object"}`, `image_url`(`detail="high"`), `OcrConsentGate` 필수 통과, `400`→`OcrProcessingError` 매핑은 오프라인 mock 테스트로 검증했습니다.
+
+### 7.3 OCR 외 Guide·Chat·Reranker 모델 의존성 목록 (별도 후속 작업)
+
+이번 PR에서는 OCR과 무관한 런타임 코드는 수정하지 않고, `2027-01-14` 이전 별도 후속 작업으로 분리합니다.
+
+| 영역 | 파일 | 설정 / 상수 | 현재 값 | 전환 시 주의사항 |
+| --- | --- | --- | --- | --- |
+| Guide · Chat | `apps/backend/app/core/config.py` | `OPENAI_MODEL` | `gpt-4o` | **`validate_openai_model`이 `"gpt-4o"` 외 값을 `ValueError`로 차단** — 검증 로직 수정 및 평가 재실측 필요 |
+| Chat RAG Reranker | `apps/backend/app/core/config.py`, `apps/backend/app/core/chat_citation_reranker.py` | `CHAT_CITATION_RAG_RERANK_MODEL`, `DEFAULT_LLM_RERANK_MODEL` | `gpt-4o-mini` | Structured JSON 리랭킹 호환성 확인 필요 |
+| OCR 텍스트 구조화 (옵션) | `apps/backend/app/core/config.py`, `apps/ai_worker/core/config.py` | `OCR_STRUCTURE_MODEL` | `gpt-4o-mini` | `OCR_STRUCTURE_LLM_ENABLED=true` 경로 전용 |
+| 평가 스크립트 | `apps/ai_worker/tasks/evaluation/ocr_engine_benchmark.py`, `citation_judge_compare.py` | 단가 표, `--model choices`, `DEFAULT_OPENAI_MODEL` | `gpt-4o`, `gpt-4o-mini` | `gpt-6-luna` 단가·선택지 추가 필요 |
+| 배포·환경 템플릿 | `envs/example.local.env`, `envs/example.prod.env`, `infra/docker/docker-compose.prod.yml` | `OPENAI_MODEL`, `OCR_VISION_MODEL`, `OCR_STRUCTURE_MODEL` | `gpt-4o`, `gpt-4o-mini` | 승인된 기본 모델 전환 시 일괄 갱신 |
