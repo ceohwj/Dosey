@@ -87,8 +87,11 @@ class Config(BaseSettings):
         default=5.0,
         ge=0,
     )
-    CLOVA_OCR_INVOKE_URL: str
-    CLOVA_OCR_SECRET: SecretStr
+    OCR_PROVIDER: Literal["clova", "openai_vision"] = "clova"
+    OCR_VISION_MODEL: str = "gpt-4o"
+    OCR_VISION_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0, allow_inf_nan=False)
+    CLOVA_OCR_INVOKE_URL: str = ""
+    CLOVA_OCR_SECRET: SecretStr = SecretStr("")
     CLOVA_OCR_TIMEOUT_SECONDS: float = Field(default=20.0, gt=0)
     OCR_CONSENT_POLICY_VERSION: str = ""
     OCR_STRUCTURE_LLM_ENABLED: bool = False
@@ -179,21 +182,27 @@ class Config(BaseSettings):
 
     @field_validator("CLOVA_OCR_INVOKE_URL")
     @classmethod
-    def _validate_clova_invoke_url(cls, value: str) -> str:
-        normalized = value.strip()
+    def _strip_clova_invoke_url(cls, value: str) -> str:
+        return value.strip()
 
-        if not normalized.startswith("https://"):
-            raise ValueError("CLOVA_OCR_INVOKE_URL은 HTTPS URL이어야 합니다.")
-
-        return normalized
-
-    @field_validator("CLOVA_OCR_SECRET")
-    @classmethod
-    def _validate_clova_secret(cls, value: SecretStr) -> SecretStr:
-        if not value.get_secret_value().strip():
-            raise ValueError("CLOVA_OCR_SECRET은 비어 있을 수 없습니다.")
-
-        return value
+    @model_validator(mode="after")
+    def _validate_ocr_provider(self) -> Self:
+        if self.OCR_PROVIDER == "clova":
+            if not self.CLOVA_OCR_INVOKE_URL.startswith("https://"):
+                raise ValueError("CLOVA_OCR_INVOKE_URL은 HTTPS URL이어야 합니다.")
+            if not self.CLOVA_OCR_SECRET.get_secret_value().strip():
+                raise ValueError("CLOVA_OCR_SECRET은 비어 있을 수 없습니다.")
+            return self
+        openai_key = self.OPENAI_API_KEY.get_secret_value().strip()
+        if not openai_key or openai_key == "sk-not-configured":
+            raise ValueError("OCR_PROVIDER=openai_vision requires a configured OPENAI_API_KEY")
+        if not self.OCR_VISION_MODEL.strip():
+            raise ValueError("OCR_PROVIDER=openai_vision requires OCR_VISION_MODEL")
+        if self.ENV is not DeploymentEnvironment.LOCAL and not self.OCR_CONSENT_POLICY_VERSION.strip():
+            raise ValueError("OCR_PROVIDER=openai_vision requires OCR_CONSENT_POLICY_VERSION outside local")
+        if self.OCR_VISION_TIMEOUT_SECONDS > self.OCR_PROVIDER_BUDGET_SECONDS:
+            raise ValueError("OCR_VISION_TIMEOUT_SECONDS must fit within OCR_PROVIDER_BUDGET_SECONDS")
+        return self
 
     @field_validator("STORAGE_DIR")
     @classmethod
@@ -247,7 +256,7 @@ class Config(BaseSettings):
 
     @model_validator(mode="after")
     def _validate_ocr_llm(self) -> Self:
-        if not self.OCR_STRUCTURE_LLM_ENABLED:
+        if self.OCR_PROVIDER != "clova" or not self.OCR_STRUCTURE_LLM_ENABLED:
             return self
         if not self.OPENAI_API_KEY.get_secret_value().strip():
             raise ValueError("OCR LLM requires OPENAI_API_KEY")

@@ -390,7 +390,10 @@ services:
       DB_CONNECTION_POOL_MAXSIZE: ${DB_CONNECTION_POOL_MAXSIZE:-10}
       SQLALCHEMY_ECHO: ${SQLALCHEMY_ECHO:-false}
 
-      # Worker가 실제 CLOVA OCR Provider를 실행하는 데 필요한 설정입니다.
+      # Worker가 설정된 OCR Provider(기본 clova 폴백, 명시 시 openai_vision)를 실행하는 설정입니다.
+      OCR_PROVIDER: ${OCR_PROVIDER:-clova}
+      OCR_VISION_MODEL: ${OCR_VISION_MODEL:-gpt-4o}
+      OCR_VISION_TIMEOUT_SECONDS: ${OCR_VISION_TIMEOUT_SECONDS:-30}
       CLOVA_OCR_INVOKE_URL: ${CLOVA_OCR_INVOKE_URL}
       CLOVA_OCR_SECRET: ${CLOVA_OCR_SECRET}
       CLOVA_OCR_TIMEOUT_SECONDS: ${CLOVA_OCR_TIMEOUT_SECONDS:-20}

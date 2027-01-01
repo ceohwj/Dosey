@@ -30,7 +30,7 @@
 
 | 영역 | 사용 기술 | 현재 확인한 코드 경계 |
 | --- | --- | --- |
-| OCR 기본 처리 | CLOVA OCR, 공용 Python 규칙 구조화 | API가 Job·Outbox를 접수하고 Redis Stream의 Worker가 처리한다. `202`는 비동기 접수이며 사용자 검수·확정은 별도다 |
+| OCR 처리 | `CLOVA OCR` + 규칙 구조화(코드 기본 폴백 `OCR_PROVIDER=clova`), `OpenAI Vision (gpt-4o)`(`envs/example.local.env` 기본 활성화 `OCR_PROVIDER=openai_vision`, `ocr-vision-prompt-v1`, `store=False`, PNG/JPEG) | API가 Job·Outbox를 접수하고 Redis Stream의 Worker가 처리한다. `openai_vision`은 `OcrConsentGate` 필수(비로컬 `OCR_CONSENT_POLICY_VERSION` 강제)이며 `source_location`은 `None`으로 반환된다 |
 | OCR LLM 조립 | `gpt-4o-mini` 설정, OpenAI SDK | Worker에 feature flag·동의 gate·LLM 구조화기 조립 경로가 있다. 기본 flag는 `false`다. 현재 공용 [구조화기](../ocr_runtime/llm/structurer.py)는 승인된 최소전송 selector가 연결되기 전 Provider를 호출하지 않고 규칙 결과와 `SKIPPED_MINIMIZATION`을 반환한다. flag만 켜면 OCR 텍스트가 LLM으로 전송된다고 설명하지 않는다 |
 | Guide·Chat 기본 생성 | OpenAI SDK `3.3.0`, Responses API, 서비스 모델 `gpt-4o` | FastAPI 요청 안에서 동기 생성·검증·저장한다. [Config](../backend/app/core/config.py)의 `OPENAI_MODEL` 기본값과 validator 기준이며 실제 배포값·외부 전송 승인은 별도다 |
 | Embedding | OpenAI `text-embedding-3-large`, `1536`차원 adapter 계약 | [adapter](../ai_worker/adapters/openai_text_embedding.py). 검색용 모델이며 Guide·Chat 생성 모델과 다르다 |

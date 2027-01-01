@@ -143,6 +143,7 @@ def test_ocr_dependencies_inject_distinct_clova_and_openai_descriptors(monkeypat
         captured["clova"] = kwargs
         return engine
 
+    monkeypatch.setattr(services.config, "OCR_PROVIDER", "clova")
     monkeypatch.setattr(services.config, "OCR_STRUCTURE_LLM_ENABLED", True)
     monkeypatch.setattr(services, "OpenAIOcrStructureClient", construct_openai)
     monkeypatch.setattr(services, "LlmPrescriptionStructurer", construct_structurer)
@@ -156,6 +157,28 @@ def test_ocr_dependencies_inject_distinct_clova_and_openai_descriptors(monkeypat
     assert captured["clova"]["context"] is context
     assert captured["clova"]["descriptor"].operation == "PRESCRIPTION_RECOGNITION"
     assert captured["clova"]["descriptor"].prompt_version is None
+
+
+def test_ocr_dependency_switches_to_openai_vision_engine(monkeypatch: pytest.MonkeyPatch) -> None:
+    context = _context()
+    structurer = cast(OcrStructurer, object())
+    engine = cast(OcrEngine, object())
+    captured: dict[str, Any] = {}
+
+    def construct_vision(**kwargs: Any) -> OcrEngine:
+        captured.update(kwargs)
+        return engine
+
+    monkeypatch.setattr(services.config, "OCR_PROVIDER", "openai_vision")
+    monkeypatch.setattr(services.config, "OCR_VISION_MODEL", "gpt-4o")
+    monkeypatch.setattr(services, "OpenAiVisionOcrEngine", construct_vision)
+
+    assert services.get_ocr_engine(structurer, context) is engine
+    assert captured["model"] == "gpt-4o"
+    assert captured["context"] is context
+    assert captured["descriptor"].provider == "OPENAI"
+    assert captured["descriptor"].operation == "OCR_STRUCTURING"
+    assert captured["descriptor"].prompt_version == "ocr-vision-prompt-v1"
 
 
 def test_guide_and_chat_dependencies_inject_operation_descriptors(monkeypatch: pytest.MonkeyPatch) -> None:

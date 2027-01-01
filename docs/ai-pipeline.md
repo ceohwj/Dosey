@@ -13,8 +13,8 @@
 ### OCR — MVP 구현
 
 - 진입점: `POST /api/v1/documents/{document_id}/ocr-jobs`
-- 구현: 접수 `apps/backend/app/services/ocr.py`, Worker `apps/ai_worker/tasks/ocr/handler.py`·`apps/ai_worker/core/runtime_assembly.py`, 공용 CLOVA adapter `packages/ocr_runtime/clova_engine.py`
-- 처리: 문서 소유권 확인 → Job·Outbox transaction commit → `202 Accepted` → Outbox Publisher → Redis Stream → Worker lease 획득 → CLOVA OCR·규칙 기반 구조화 → fencing 검증과 결과 commit → ACK → Job polling·결과 조회
+- 구현: 접수 `apps/backend/app/services/ocr.py`, Worker `apps/ai_worker/tasks/ocr/handler.py`·`apps/ai_worker/core/runtime_assembly.py`, 공용 OCR 엔진 `packages/ocr_runtime/openai_vision_engine.py`(`OCR_PROVIDER=openai_vision`, `gpt-4o`, `ocr-vision-prompt-v1`, `store=False`, PNG/JPEG 지원, `source_location=None`, `OcrConsentGate` 필수) 및 코드 기본 폴백 `packages/ocr_runtime/clova_engine.py`(`OCR_PROVIDER=clova`)
+- 처리: 문서 소유권 확인 → Job·Outbox transaction commit → `202 Accepted` → Outbox Publisher → Redis Stream → Worker lease 획득 → 동의 검사(`OcrConsentGate`) → 설정된 OCR 엔진(`OpenAiVisionOcrEngine` 또는 `ClovaOcrEngine`+규칙 기반 구조화) → fencing 검증과 결과 commit → ACK → Job polling·결과 조회
 - 검수: OCR 원문·정규화 참고값과 사용자 확정값을 구분하며 확정 처방에는 사용자 확정값만 사용
 - 실패 처리: 접수 오류는 API 오류로 반환하고, 접수 후 Provider timeout·장애·처리 실패는 Worker의 재시도·최종 실패 정책을 적용해 Job 상태 조회로 전달
 
@@ -51,10 +51,10 @@ Backend lifespan과 DI에는 Guide·Chat의 별도 검색·생성 경로를 조�
 
 | 영역 | 상태 | 현재 연결 여부 | 전환 조건 |
 | --- | --- | --- | --- |
-| 비동기 OCR | MVP 구현 | FastAPI 접수 → Outbox → Redis Stream → Worker CLOVA OCR·규칙 구조화 → 결과 조회 | 현재 Job·오류 처리·검수 흐름 유지 |
+| 비동기 OCR | MVP 구현 | FastAPI 접수 → Outbox → Redis Stream → Worker `ClovaOcrEngine`(코드 기본 폴백) 또는 `OpenAiVisionOcrEngine`(`envs/example.local.env` 활성화, `gpt-4o`, PNG/JPEG, `OcrConsentGate` 필수) → 결과 조회 | 현재 Job·오류 처리·검수 흐름 유지 |
 | Backend 동기 가이드 | MVP 구현 | FastAPI → OpenAI | 내부 staging 검증. Production은 근거·검증 원칙 또는 코드로 강제되는 제한 모드와 재현 가능한 안전 기준 구현 후 전환 |
 | Backend 동기 챗봇 | MVP 구현 | FastAPI → OpenAI. history는 기본 빈 배열이며 Local 또는 승인된 Production explicit opt-in에서만 최대 3쌍 | 실제 Production 활성화 전 질문 admission·동시성·DB 수용량과 근거·검증 안전 조건 충족 필요 |
-| AI Worker | OCR 실행 구현 | Consumer·CLOVA Provider·Outbox Publisher·복구 Scheduler 연결 | Production health check·운영 관제·배포 조립·실제 환경 smoke 완료 필요 |
+| AI Worker | OCR 실행 구현 | Consumer·OCR Provider(`clova` 폴백 / `openai_vision` 동의 필수)·Outbox Publisher·복구 Scheduler 연결 | Production health check·운영 관제·배포 조립·실제 환경 smoke 완료 필요 |
 | Track E 비-RAG LLM 확장 | Approved v4 target — Partially implemented | Worker 조립·동의 gate와 규칙 구조화 경로가 있다. 현재 최소전송 selector 미연결로 LLM 전송은 `SKIPPED_MINIMIZATION`; Provider 장애를 숨기는 fallback 완료 주장이 아님 | 최소 allowlist, versioned schema·prompt·validator, raw/rule/draft/corrected/confirmed provenance와 실패 복구 구현 |
 | MFDS 공식 Identity | Approved v4 target — Not implemented | 연결되지 않음 | Source Snapshot·Catalog, Candidate Resolver, Single Candidate Gate, 사용자 확인·거절, append-only Identification과 Preflight 구현 |
 | Rule-first RAG·Citation 전체 통합 | Approved v4 target — 전체 완료 아님 | 검색·검증 구성요소, 제한된 `CLOSED_DEMO` 경로, 로컬 Chat RAG 실측 경로(`PR #17~#21`, Hold-out `Recall@5 = 0.9375`)는 구현. 일반 공개 경로·Release 완료와 구분 | 고정 LangGraph, 승인 Rule/Evidence, 결정적 Citation 완전성 검증과 fail-closed fallback 구현 |

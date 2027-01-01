@@ -302,3 +302,23 @@ CLOVA fixture 평가는 최소 다음 실패 유형을 포함한다.
 5. 좌우 이동 및 여백 크롭
 6. 여러 줄 약품명과 안내문 병합 오류
 7. 숫자 1의 `I`, `l`, `|` 오인식
+
+## OpenAI Vision OCR 경로 (`OCR_PROVIDER=openai_vision`)
+
+2026-12-30 Phase A 비교([비교 결과](../../designs/ocr/ocr-engine-4way-comparison-results.md))에서 Human Owner가 `GPT Vision (gpt-4o)`를 선정했고, Phase B(`feat/ocr-engine-replacement`)에서 `packages/ocr_runtime/openai_vision_engine.py`를 추가했다.
+
+- **기본값 및 활성화 경계**:
+  - `Config` 코드 기본값(Backend·Worker·`infra/docker/docker-compose.prod.yml`)은 기존 호환성과 외부 전송 안전을 위해 `OCR_PROVIDER=clova`를 유지한다.
+  - 로컬 개발 템플릿(`envs/example.local.env`)은 `OCR_PROVIDER=openai_vision`, `OCR_VISION_MODEL=gpt-4o`, `OCR_VISION_TIMEOUT_SECONDS=30`으로 설정한다.
+  - `ENV != local`에서 `OCR_PROVIDER=openai_vision`을 켜려면 `OCR_CONSENT_POLICY_VERSION`과 `OPENAI_API_KEY`(placeholder 제외)가 필수다.
+- **동의 게이트 및 `store=False` 요청**:
+  - Worker `create_configured_ocr_engine` / `create_clova_ocr_provider`는 `OCR_PROVIDER=openai_vision`일 때 `OcrConsentGate`가 없으면 fail-closed로 차단한다(현행 업로드 API `POST /api/v1/documents/{id}/ocr-jobs`는 비동기 Worker 경로만 사용한다). Backend `get_ocr_engine`은 현재 동기 호출에 연결되지 않은 DI 경계다.
+  - OpenAI `chat.completions.create` 호출은 `store=False`, `temperature=0`, `max_retries=0`, `asyncio.timeout(request_timeout)`로 실행한다. `store=False`는 응답 저장 방지를 요청하는 옵션이며, Provider의 남용 방지 로그 등 최종 보존 조건은 승인된 데이터 처리 정책을 따른다. 이미지 자체에는 환자 식별자가 포함될 수 있고 프롬프트는 출력 항목만 제한하므로 실제 사용자 배포 전 동의 문구와 비식별·크롭 정책을 별도로 확정한다.
+  - 관측(`ProviderCallDescriptor`)은 기존 계약 호환을 위해 `Provider.OPENAI` + `ProviderOperation.OCR_STRUCTURING` + `prompt_version="ocr-vision-prompt-v1"`을 사용한다.
+- **입력·출력·필드 계약**:
+  - 지원 형식은 `image/png`·`image/jpeg`이며 파일 크기 상한은 `20 MiB`다. `application/pdf`는 `OcrProcessingError`로 명시적 실패 처리한다.
+  - `MEDICATION_NAME`과 `MEDICATION_STRENGTH`는 기존 `PrescriptionOcrStructurer._split_medication_name_and_strength`로 중복 없이 분리하며, `MEDICATION_STRENGTH`는 원문 `raw_value`만 보존하고 `normalized_value`·`normalization_version`은 `null`이다.
+  - `PRESCRIBED_DATE`는 `normalize_prescribed_date_text`로 검증해 유효 시 `normalization_version="date-rule-v1"`을 기록하고, 무효·2000년 미만 날짜는 `null`로 비운다.
+  - `medication_name`이 `null`이어도 다른 복약 필드가 읽히면 행을 버리지 않고 `MEDICATION_NAME` `raw_value=null`로 보존해 사용자 필수 검수 대상으로 남긴다.
+  - 응답 JSON의 `medications` 누락·비리스트·비객체 행·중첩 필드는 `OcrProcessingError`로 거부한다.
+  - `source_location`과 `confidence_score`는 모두 `null`, `engine_name="OPENAI_VISION"`, `llm_processing="APPLIED"`로 기록한다.
